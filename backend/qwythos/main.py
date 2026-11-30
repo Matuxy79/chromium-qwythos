@@ -513,8 +513,11 @@ async def lifespan(app: FastAPI):
     
     # Register the web search tool
     from qwythos.tools.web_search import WebSearchTool
-    TOOLS = get_tools_cache(app)
-    TOOLS['web_search'] = WebSearchTool()
+    # get_tools_cache expects a Request (it reads request.app.state); in the
+    # lifespan we only have the app, so write to the same state attribute.
+    if not hasattr(app.state, 'TOOLS'):
+        app.state.TOOLS = {}
+    app.state.TOOLS['web_search'] = WebSearchTool()
 
     app.state.redis = get_redis_client(async_mode=True)
 
