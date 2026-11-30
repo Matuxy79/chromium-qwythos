@@ -1,5 +1,9 @@
 # Agent activity log
 
+## 2026-11-30 ? Complete main merge
+- Resolved Chat.svelte using the newer local version from be0cfe6 while retaining the other staged incoming changes.
+- Verified: no unmerged index entries, git diff --cached --check, and 12 chatFeatures utility tests passed. The selected Chat.svelte uses its local inline feature-default logic.
+
 ## 2026-11-21 — Railway frontend install investigation
 - The iPhone status-bar fix is already present in commit `6da01ee`, but the pictured Railway build failed before deployment. Its `npm ci` failure log is clipped; the onnxruntime-node Linux installer independently reproduces the visible HTTP stack when fetching its CUDA archive, which returned 404.
 - Scoped `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` to the frontend Docker build's `npm ci`; the browser build does not need Node's CUDA provider. The same installer exits successfully with this setting.
