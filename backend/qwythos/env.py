@@ -1263,6 +1263,13 @@ OTEL_LOGS_EXPORTER_OTLP_INSECURE = (
 OTEL_SERVICE_NAME = os.getenv('OTEL_SERVICE_NAME', 'qwythos')
 OTEL_RESOURCE_ATTRIBUTES = os.getenv('OTEL_RESOURCE_ATTRIBUTES', '')  # e.g. key1=val1,key2=val2
 OTEL_TRACES_SAMPLER = os.getenv('OTEL_TRACES_SAMPLER', 'parentbased_always_on').lower()
+
+####################################
+# Langfuse
+####################################
+
+LANGFUSE_PUBLIC_KEY = os.getenv('LANGFUSE_PUBLIC_KEY', '')
+LANGFUSE_SECRET_KEY = os.getenv('LANGFUSE_SECRET_KEY', '')
 OTEL_BASIC_AUTH_USERNAME = os.getenv('OTEL_BASIC_AUTH_USERNAME', '')
 OTEL_BASIC_AUTH_PASSWORD = os.getenv('OTEL_BASIC_AUTH_PASSWORD', '')
 OTEL_METRICS_EXPORT_INTERVAL_MILLIS = int(os.getenv('OTEL_METRICS_EXPORT_INTERVAL_MILLIS', '10000'))

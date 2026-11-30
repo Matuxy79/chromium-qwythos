@@ -133,6 +133,9 @@ pytest-docker~=3.2.5
 ## LDAP
 ldap3==2.9.1
 
+## Web Search
+serpapi==0.1.3
+
 ## Trace
 opentelemetry-api==1.42.1
 opentelemetry-sdk==1.42.1

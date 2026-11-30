@@ -10,6 +10,8 @@ from qwythos.env import (
     OTEL_EXPORTER_OTLP_INSECURE,
     OTEL_OTLP_SPAN_EXPORTER,
     OTEL_SERVICE_NAME,
+    LANGFUSE_PUBLIC_KEY,
+    LANGFUSE_SECRET_KEY,
 )
 from qwythos.utils.telemetry.instrumentors import Instrumentor
 from qwythos.utils.telemetry.metrics import setup_metrics
@@ -22,6 +24,8 @@ from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from sqlalchemy import Engine
+from langfuse import Langfuse
+from langfuse.telemetry import LangfuseSpanExporter
 
 
 def setup(app: FastAPI, db_engine: Engine):
@@ -37,18 +41,25 @@ def setup(app: FastAPI, db_engine: Engine):
             auth_header = b64encode(auth_string.encode()).decode()
             headers = [('authorization', f'Basic {auth_header}')]
 
-        # otlp export
-        if OTEL_OTLP_SPAN_EXPORTER == 'http':
-            exporter = HttpOTLPSpanExporter(
-                endpoint=OTEL_EXPORTER_OTLP_ENDPOINT,
-                headers=headers,
+        # Use Langfuse as the trace exporter if keys are provided
+        if LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY:
+            exporter = LangfuseSpanExporter(
+                public_key=LANGFUSE_PUBLIC_KEY,
+                secret_key=LANGFUSE_SECRET_KEY,
             )
         else:
-            exporter = OTLPSpanExporter(
-                endpoint=OTEL_EXPORTER_OTLP_ENDPOINT,
-                insecure=OTEL_EXPORTER_OTLP_INSECURE,
-                headers=headers,
-            )
+            # Fallback to OTLP export
+            if OTEL_OTLP_SPAN_EXPORTER == 'http':
+                exporter = HttpOTLPSpanExporter(
+                    endpoint=OTEL_EXPORTER_OTLP_ENDPOINT,
+                    headers=headers,
+                )
+            else:
+                exporter = OTLPSpanExporter(
+                    endpoint=OTEL_EXPORTER_OTLP_ENDPOINT,
+                    insecure=OTEL_EXPORTER_OTLP_INSECURE,
+                    headers=headers,
+                )
         trace.get_tracer_provider().add_span_processor(BatchSpanProcessor(exporter))
         Instrumentor(app=app, db_engine=db_engine).instrument()
 
