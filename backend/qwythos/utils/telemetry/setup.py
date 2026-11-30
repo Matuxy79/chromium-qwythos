@@ -10,6 +10,7 @@ from qwythos.env import (
     OTEL_EXPORTER_OTLP_INSECURE,
     OTEL_OTLP_SPAN_EXPORTER,
     OTEL_SERVICE_NAME,
+    LANGFUSE_BASE_URL,
     LANGFUSE_PUBLIC_KEY,
     LANGFUSE_SECRET_KEY,
 )
@@ -24,8 +25,6 @@ from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from sqlalchemy import Engine
-from langfuse import Langfuse
-from langfuse.telemetry import LangfuseSpanExporter
 
 
 def setup(app: FastAPI, db_engine: Engine):
@@ -43,9 +42,13 @@ def setup(app: FastAPI, db_engine: Engine):
 
         # Use Langfuse as the trace exporter if keys are provided
         if LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY:
-            exporter = LangfuseSpanExporter(
-                public_key=LANGFUSE_PUBLIC_KEY,
-                secret_key=LANGFUSE_SECRET_KEY,
+            langfuse_auth = b64encode(f'{LANGFUSE_PUBLIC_KEY}:{LANGFUSE_SECRET_KEY}'.encode()).decode()
+            exporter = HttpOTLPSpanExporter(
+                endpoint=f"{LANGFUSE_BASE_URL.rstrip('/')}/api/public/otel/v1/traces",
+                headers={
+                    'Authorization': f'Basic {langfuse_auth}',
+                    'x-langfuse-ingestion-version': '4',
+                },
             )
         else:
             # Fallback to OTLP export

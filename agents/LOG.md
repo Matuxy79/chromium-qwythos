@@ -1,5 +1,10 @@
 # Agent activity log
 
+## 2026-11-30 - Railway startup and telemetry repair
+- Removed unconditional registration of the new WebSearchTool from the app lifespan; it referenced an undefined cache function and duplicates the existing built-in search integration.
+- Replaced imports from an uninstalled Langfuse SDK with the existing OTLP HTTP exporter, authenticated with Langfuse keys and configured through LANGFUSE_BASE_URL or LANGFUSE_HOST.
+- Railway CLI was unauthenticated and Docker unavailable; the health-check logs do not contain a traceback, so live startup and export require verification after deployment.
+
 ## 2026-11-30 ? Web search across models
 - Made web search available across model capability settings while keeping the server flag, user permission, confirmation, and user opt-out gates.
 - Models without an available native web tool receive up to three loaded pages as cited context, falling back to snippets if loading fails or the loader is disabled. Native tools are prompted to search current questions and read relevant pages.
