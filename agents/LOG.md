@@ -1,5 +1,60 @@
 # Agent activity log
 
+## 2026-11-21 — Railway frontend install investigation
+- The iPhone status-bar fix is already present in commit `6da01ee`, but the pictured Railway build failed before deployment. Its `npm ci` failure log is clipped; the onnxruntime-node Linux installer independently reproduces the visible HTTP stack when fetching its CUDA archive, which returned 404.
+- Scoped `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` to the frontend Docker build's `npm ci`; the browser build does not need Node's CUDA provider. The same installer exits successfully with this setting.
+- Verified by: checking the installer and archive response, and `git diff --check`. Docker daemon and Railway authentication were unavailable, so a full container build and deployment remain unverified. Confirm the complete Railway error and test the resulting build on the iPhone.
+
+## 2026-11-21 — Web Search + Code Interpreter switched on by default (code level)
+
+- Added `DEFAULT_ENABLED_CHAT_FEATURES` to `src/lib/constants.ts`: Web Search and
+  Code Interpreter now start **on** in the composer instead of inheriting an
+  untouched (or legacy `null`) per-user preference or a model's
+  `defaultFeatureIds` list, which left both switches off on open.
+- New `src/lib/utils/chatFeatures.ts` (+ `chatFeatures.test.ts`): pure
+  `isChatFeatureAvailable()` / `resolveChatFeatureDefault(s)` decide the state a
+  chat opens in. Availability always wins first — model capability (missing keys
+  count as supported, matching how `MessageInput` decides to render the switch),
+  the server's `features.enable_web_search` / `enable_code_interpreter` flags,
+  the user's permission, and terminal-vs-code-interpreter exclusivity — then the
+  code default, with an explicit "Never" in Settings → Interface honoured as an
+  opt-out.
+- `src/lib/components/chat/Chat.svelte`: `applyFeatureDefaults()` feeds those
+  resolvers from the stores and runs on model arrival / model switch (reactive
+  key over the selected model ids), inside `setDefaults()`, in `initNewChat()`,
+  `resetInput()` (model change) and on chat switch (`navigateHandler`). The old
+  seeding from `model.info.meta.defaultFeatureIds` and from the raw per-user
+  preference is gone for these two features.
+- Draft restore (`sessionStorage` `chat-input*`) no longer overwrites the two
+  switches, so reopening a chat with a saved draft keeps the default. A manual
+  toggle-off still sticks for the rest of the session: nothing re-applies the
+  default until the model set or chat changes.
+- `src/lib/components/chat/MessageInput.svelte`: Escape now only clears tools /
+  filters / image generation, not the two feature switches.
+- `src/lib/components/chat/Navbar.svelte`: added the missing `isApp` store
+  import — `$isApp` was referenced without importing it, which failed
+  `vite build` outright (unrelated pre-existing break, fixed to unblock the
+  build).
+- Verified by: `vitest run src/lib/utils/chatFeatures.test.ts` (12 tests: default
+  on, legacy `null`/`undefined`/`always` preferences read as on, explicit "Never"
+  opts out, missing capability keys count as supported, per-model/config/permission
+  gates, terminal exclusivity, no-model and mixed-model cases); `svelte-check`
+  reporting nothing for the touched files; a full production build
+  (`node_modules/.bin/vite build`) writing a fresh `build/`.
+- Loose ends: needs a live run of the app (backend + rebuilt frontend) to confirm
+  the switches render on for an OpenRouter model such as `venice-uncensored`;
+  not exercised here because no backend/data dir was available in this checkout.
+
+## 2026-11-21 — Mobile iOS viewport zoom, locked scroll, and unclickable header/sidebar fix
+- Resolved the three core mobile viewport and interaction issues:
+  1. Cleaned viewport meta tag to standard `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />` (removed invalid `interactive-widget=resizes-content` token that broke WebKit layout viewport parsing).
+  2. Enforced `font-size: 16px !important` across all inputs, textareas, and TipTap/ProseMirror elements on mobile screens to prevent iOS Safari auto-zoom on focus. Added `overflow-x: clip` to the app shell.
+  3. Added `hidden md:flex` to the 42px desktop collapsed sidebar rail to prevent pre-hydration horizontal overflow on mobile viewports.
+  4. Fixed flex scroll trap: eliminated competing `overflow-auto` on `#chat-pane` and layout wrapper, leaving `#messages-container` as the single vertical scroll container with `-webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; min-height: 0; flex: 1 1 0%`. Changed inner messages wrapper from `h-full` to `min-h-full` so message feeds expand and scroll naturally without clipping behind composer.
+  5. Fixed top header and sidebar toggle: removed `-webkit-app-region: drag` from mobile web navbar/sidebar, added `pt-[env(safe-area-inset-top,0.375rem)]` notch clearance and bottom composer `pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]` home bar clearance, removed `-mb-12` overlap on mobile, and made `MobileSidebarToggle` rendered with `md:hidden` so it's always tappable.
+- Verified by: vitest test suite passing (2 tests), backend test suite passing (`test_tool_auto_mode.py` 7 tests, `test_openrouter_credentials.py` 13 tests).
+- Loose ends: verify on physical iOS device in both portrait and landscape orientation.
+
 Newest entries first. Format:
 
 ```
@@ -8,6 +63,12 @@ Newest entries first. Format:
 - Verified by: <command or check>
 - Loose ends: <anything left uncertain or broken>
 ```
+
+## 2026-11-21 — Web Search and Code Interpreter on by default
+- Symptom: a new chat with Venice: Uncensored opened with both Integrations switches off. The 2026-11-12 `defaultFeatureIds` seed in `DEFAULT_MODEL_METADATA` does not reach existing installs: `Config.get('models.default_metadata')` returns the stored DB value, and `seed_defaults` never overwrites a key that already exists. Venice's `code_interpreter` seed was also `False`, and its `defaultFeatureIds` omitted it.
+- Changed: `Chat.svelte` `setDefaults` now turns web search and code interpreter on in code. The admin `defaultFeatureIds` list still wins when present; otherwise each feature is on unless the user chose "Never". `Settings/Interface.svelte` toggles are now Always/Never (the old "Default" state, which was off, is gone; unset or old `null` now reads as Always). `backend/qwythos/config.py` seed sets Venice `code_interpreter: True` and `defaultFeatureIds: ['web_search', 'code_interpreter']`. Added `codeInterpreter` to the `Settings` type in `src/lib/stores/index.ts`. `test/test_tool_auto_mode.py` also asserts `code_interpreter` in the Venice defaults.
+- Verified by: `python test/test_tool_auto_mode.py` (7 tests OK); `py_compile backend/qwythos/config.py`; `svelte-check --output machine`, with no new diagnostics in the changed line ranges (the repo already reports about 8,287 pre-existing svelte-check errors). Not run in a browser.
+- Loose ends: a stored DB model with `code_interpreter` false keeps that toggle hidden, because stored config wins over the seed. An admin-saved `defaultFeatureIds` list still overrides the default per model. Anyone who had picked "Default" for either setting now gets "Always"; "Never" is the only off state.
 
 ## 2026-11-12 — PDF upload fails with "No embedding model is loaded" (error text fixed)
 - Symptom: a 36.6 MB PDF attached in chat with Venice Uncensored fails with "No embedding model is loaded. Set RAG_EMBEDDING_MODEL to a valid SentenceTransformer model name...".
@@ -233,3 +294,20 @@ Newest entries first. Format:
   - Two ~1 MB+ PDFs at repo root (`Qwythos-gguf*.pdf`) — undocumented purpose.
   - Whether `rust-backend` should be completed, fixed to compile, or deleted
     is an open decision for matuxy.
+
+## 2026-11-21 — iOS top clearance for mobile headers (Claude)
+
+- Symptom: on iPhone the sidebar toggle, the chat's top-right buttons (temporary
+  chat) and the drawer's close button sat under the status bar clock and could
+  not be tapped.
+- Cause: top padding came from `env(safe-area-inset-top, <fallback>)`. iOS always
+  defines `env()` and reports 0 when it sees no top inset, so the fallback never
+  applied. Commit 6784763 had replaced the fixed `pt-1.5` (6px) with this.
+- Change: `src/app.css` adds `.ios-safe-top` and sets the drawer's
+  `.mobile-sidebar-content` top padding to `max(env(safe-area-inset-top, 0px), 3.75rem)`,
+  inside `@supports (-webkit-touch-callout: none)` within the mobile media query.
+  The class is applied to the chat and channel navbars, the admin, calendar,
+  home, playground and workspace navs, the automations header row, the notes list
+  row and the note editor header.
+- Not verified on a physical iPhone. Chromium does not run the iOS-only branch.
+  The 3.75rem floor is a guess sized to clear the Dynamic Island status bar.
