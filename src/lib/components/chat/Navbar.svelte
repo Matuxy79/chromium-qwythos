@@ -80,7 +80,7 @@
 />
 
 <nav
-	class="shrink-0 z-30 w-full {$mobile
+	class="relative isolate shrink-0 z-30 w-full {$mobile
 		? 'pt-1.5 ios-safe-top'
 		: 'pt-0.5'} pb-1 flex flex-col items-center {$mobile ? '' : '-mb-12'} {!$mobile && $isApp ? 'drag-region' : ''}"
 >

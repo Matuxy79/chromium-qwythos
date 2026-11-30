@@ -1,5 +1,10 @@
 # Agent activity log
 
+## 2026-11-30 - Chat text visibility and shared background
+- Constrained the chat navigation gradient to its header. Its absolute positioning previously let the dark fade cover the full conversation, obscuring the model name, answer, and controls.
+- Kept the existing Qwythos background visible across new and active chats, softened behind messages and disabled for embedded chats or custom backgrounds. Improved dark-mode response, search status, source, control, and follow-up contrast.
+- Verified a mocked conversation in headless Electron at desktop and mobile sizes, dark and light themes, plus input focus and new-chat navigation. The real Railway app and live data were not exercised.
+
 ## 2026-11-30 — Documented cross-model failures for live web search, in-app visuals, and image generation
 - No app code changed. Added `agents/KNOWN_FAILURES.md` (and indexed it in `agents/README.md` and `agents/REPO_MAP.md`) recording the current **all-model failures** across three capabilities, anchored by the observed Railway chat `"Epl Table"` (`Venice: Uncensored`, prompt `"Epl table today nov 29"` returning 3 sources with generic referral text instead of live standings) and a full backend/frontend source audit @ `37d822e`:
   1. **Live web search:** `AIOHTTP_CLIENT_ALLOW_REDIRECTS=False` (`env.py:664`) blocks 3xx redirects; `USER_AGENT=''` (`env.py:669`) leaves `SafeWebBaseLoader` on default `python-requests` UA (403/bot walls); default `WEB_LOADER_ENGINE=''` (`SafeWebBaseLoader`) has no JS execution for live-data sites (`premierleague.com`, `livescore.com`); default `duckduckgo` (`ddgs`) returns SEO meta descriptions and silently drops results on `RatelimitException`; Tool Auto Mode sends raw prompts without query rewriting; native `search_web`/`fetch_url` hit the same broken search/loader defaults; orphaned `tools/web_search.py` remains unwired.
