@@ -4,6 +4,13 @@
 - Resolved Chat.svelte using the newer local version from be0cfe6 while retaining the other staged incoming changes.
 - Verified: no unmerged index entries, git diff --cached --check, and 12 chatFeatures utility tests passed. The selected Chat.svelte uses its local inline feature-default logic.
 
+## 2026-11-30 — Auto-tools diagnosis, repo map refresh, clean logo cutouts (Claude Code)
+- No app code changed. Added `agents/PLAN_auto_tools.md`: why web search / image generation are not automatic (tests: Railway chat "White Background Revision", model GPT-6.1 Terra). Four causes: image tools are gated on a client toggle that has no default; `ENABLE_IMAGE_GENERATION` / `ENABLE_IMAGE_EDIT` default false and are set nowhere; the `openai` image engine calls `/images/generations` + `dall-e-2` while OpenRouter's image route is `/api/v1/images`; attached chat images are `data:` URLs that `add_file_context` skips, so the model can see an image but has no URL for `edit_image`.
+- Refreshed `agents/REPO_MAP.md`: removed deleted `rust-backend/`, `bench/`, license-notice files; corrected the LLM Council entry (no `routers/council.py`, no `src/lib/apis/council`); added a "Chat tool pipeline" section.
+- Logos: cleaner background-removed masters (true alpha, no white halo, no pinholes) written to `dev/logo/clean/` (`logo-transparent.png`, `logo-shadow.png`, `logo1-transparent.png`), outside the repo. The icons currently in `static/static/` and `backend/qwythos/static/` come from another agent's earlier cutouts, which show pale edge fringing and a few pinholes; they were NOT replaced because that agent had an unfinished merge (`MERGE_HEAD`) in this tree.
+- Verified by: reading the code paths above (no app run); composited the cutouts over dark/white/brown/magenta at 4x; a web check that OpenRouter's image API is `POST /api/v1/images` (an `/images/generations` alias was not ruled out).
+- Loose ends: live Railway image settings unknown; the in-flight default-on web-search change must be committed and deployed before it can be tested; `(app)/council` page has no API behind it; the icon swap and regenerating favicon/manifest sizes from `dev/logo/clean/` is still to do.
+
 ## 2026-11-21 — Railway frontend install investigation
 - The iPhone status-bar fix is already present in commit `6da01ee`, but the pictured Railway build failed before deployment. Its `npm ci` failure log is clipped; the onnxruntime-node Linux installer independently reproduces the visible HTTP stack when fetching its CUDA archive, which returned 404.
 - Scoped `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` to the frontend Docker build's `npm ci`; the browser build does not need Node's CUDA provider. The same installer exits successfully with this setting.

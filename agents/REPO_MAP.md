@@ -1,6 +1,12 @@
 # Repository Map — Qwythos (chromium-qwythos)
 
-_Last scan: 2026-08-24 · version 0.12.0 · Python 3.11–3.12 · Svelte 5 / SvelteKit 2_
+_Last scan: 2026-11-30 · version 0.12.2 · Python 3.11–3.12 · Svelte 5 / SvelteKit 2_
+
+> 2026-11-30 refresh: removed entries for `rust-backend/`, `bench/` and the
+> `LICENSE_HISTORY` / `LICENSE_NOTICE` / `FORK_NOTICE.md` files (all deleted in
+> `2f3cf9d` / `1448527`), corrected the LLM Council entry, and added **Chat tool
+> pipeline** below. Later sections not touched by this refresh may still be dated
+> 2026-08-24 — trust `git ls-files` over this map when they disagree.
 
 ## What this repo is
 
@@ -9,10 +15,11 @@ Matukutire. Fork-specific additions on top of upstream:
 
 - **Chromium Wyvern** interface/branding (auth screen + model-stack animation)
 - **Windows pywebview desktop launcher** (`desktop/`)
-- **Rust backend spike** (`rust-backend/` + `bench/`) evaluating a gateway rewrite
-- **LLM Council** (`routers/council.py`, `utils/council.py`, `utils/subagents.py`,
-  frontend `lib/apis/council`, route `(app)/council`). Also a first-class
-  chat model `llm-council` injected in `utils/models.py` (arena-shaped,
+- **LLM Council** (`utils/council.py`, `utils/subagents.py`, builtin tool
+  `run_llm_council`; frontend route `(app)/council`). **No `routers/council.py` and no
+  `src/lib/apis/council` exist any more** (removed in the orphanage cleanup) — the
+  `(app)/council` page is therefore suspect; verify before relying on it. Also a
+  first-class chat model `llm-council` injected in `utils/models.py` (arena-shaped,
   config-driven) when a roster is configured. `main.py` grants access via
   `meta.access_grants`; `utils/council.py` runs the 3-stage pipeline with
   streaming support and a server-side tool-call loop so members can use the
@@ -20,8 +27,8 @@ Matukutire. Fork-specific additions on top of upstream:
 - Skills, terminals, automations, calendar, notes, channels (some fork-added,
   some newer upstream features — check git blame before assuming)
 
-License situation is layered (Open WebUI License branding condition + history) —
-see `LICENSE`, `LICENSE_HISTORY`, `LICENSE_NOTICE`, `FORK_NOTICE.md` before any
+License: only `LICENSE` remains at the root (the history/notice/fork-notice files
+were dropped). Check it — the Open WebUI branding condition — before any
 redistribution.
 
 ## Top-level layout
@@ -30,10 +37,10 @@ redistribution.
 |---|---|
 | `backend/qwythos/` | FastAPI backend package (the bulk of the app, ~109k LOC) |
 | `src/` | SvelteKit frontend (built to `build/`, adapter-static) |
-| `rust-backend/` | Early axum rewrite spike — **does not compile** (see Known Traps) |
+| `agents/` | This map, `LOG.md`, and plans (`PLAN_auto_tools.md`) — see `agents/README.md` |
 | `desktop/` | Windows pywebview launcher (`launcher.pyw` → `app.py`) |
-| `bench/` | Rust-vs-Python gateway benchmark (answered: not worth it) |
-| `docs/` | Human docs: ARCHITECTURE, CODEBASE_MAP, PUBLISHING_GUIDE, SECURITY + screenshots |
+| `build/` | Generated frontend build output (adapter-static); not source |
+| `docs/` | Human docs: ARCHITECTURE, CODEBASE_MAP, DATA_PERSISTENCE, ORPHANAGE_SCAN, PUBLISHING_GUIDE, RAILWAY_DEPLOYMENT, SECURITY + `design/`, `screenshots/` |
 | `scripts/` | `prepare-pyodide.js` (build step), `generate-brand-icons.py`, `generate-sbom.sh` |
 | `static/` | Public assets incl. `pyodide/` (fetched at build time) and `static/static/` brand icons |
 | `test/test_files/` | Sample documents for manual RAG testing |
@@ -47,8 +54,12 @@ at `/ws`, plus routers (all from `routers/`):
 - Model/provider: `ollama` `/ollama`, `openai` `/openai` (includes
   `openrouter.api_key` on GET/POST `/openai/config`), `pipelines`, `models`
 - Core: `auths`, `users`, `groups`, `chats`, `folders`, `files`, `configs`, `utils`
-- Fork-era features: `council`, `channels`, `notes`, `memories`, `automations`,
+- Fork-era features: `channels`, `notes`, `memories`, `automations`,
   `calendar`, `terminals`, `skills`, `analytics`, `notifications`
+  (routers present as of 2026-11-30: analytics audio auths automations calendar
+  channels chats configs evaluations files folders functions groups images
+  knowledge memories models notes notifications ollama openai pipelines prompts
+  retrieval scim skills tasks terminals tools users utils)
 - Knowledge/RAG: `knowledge`, `retrieval`
 - Extensibility: `tools`, `functions`, `prompts`, `evaluations`
 - Misc: `tasks`, `images`, `audio`, `scim` (conditional), `webhooks via utils`
@@ -96,23 +107,45 @@ SvelteKit 2 + Svelte 5 + Vite 5 + TS + Tailwind 4. Build runs
 Brand strings ("qwythos") live in auth page, settings About/General, config API
 defaults. Only "wyvern" hit in code: `src/routes/auth/+page.svelte`.
 
-## rust-backend/ — spike status
+## Chat tool pipeline — web search, image generation, code (added 2026-11-30)
 
-axum 0.8 + sqlx (sqlite/postgres) + JWT(HS*/argon2) + reqwest streaming proxy.
-Present: `main.rs`, `config.rs`, `error.rs`, `db/{mod,models}.rs`,
-`middleware/{auth,cors}.rs` (645 LOC total).
+How a chat message ends up with tools. Read this before touching "automatic" tool use;
+the full diagnosis and fix order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.md).
 
-**Trap: `main.rs` declares `mod routes; mod services;` but those directories
-do not exist — the crate does not build.** Nothing references it from the Python
-app, Docker, or CI. Treat as design sketch until routes/services land.
+1. **Browser** (`src/lib/components/chat/`): `Chat.svelte` decides the composer switches
+   (`webSearchEnabled`, `imageGenerationEnabled`, `codeInterpreterEnabled`) and sends
+   them as `features`. Web search / code interpreter default on via
+   `lib/constants.ts` `DEFAULT_ENABLED_CHAT_FEATURES` + `lib/utils/chatFeatures.ts`
+   (availability gates: model capability, `$config.features.enable_*`, user permission,
+   terminal exclusivity). **Image generation has no default** and its switch only renders
+   when `enable_image_generation` is true (`MessageInput.svelte`). Chat images are stored as
+   `data:` URLs (`MessageInput.svelte` ~953).
+2. **`utils/middleware.py`** `process_chat_payload`: `use_builtin_tools` (~2646) =
+   native-capable model AND UI request AND `function_calling != 'legacy'` AND
+   `capabilities.builtin_tools` (default true). Then `get_builtin_tools(...)` (~2894)
+   fills `form_data['tools']`. `add_file_context` (~1572) tells the model about files by
+   URL but skips `data:` URLs. **Tool Auto Mode** (~2941): non-native models get a forced
+   pre-search of the raw prompt when `features.web_search` is set.
+3. **`utils/tools.py`**: `model_supports_native_tools` (523 — false for Venice, for
+   `capabilities.builtin_tools/tools == False`, or OpenRouter `supported_parameters`
+   without `tools`) and `get_builtin_tools` (559) — each tool needs: builtin category on
+   (`meta.builtinTools`), global config on, model capability (missing key = true),
+   `features.<name>` from the client, user permission.
+4. **`tools/builtin.py`**: `search_web`, `fetch_url`, `generate_image`, `edit_image`
+   (takes `image_urls`), `execute_code`, knowledge/notes/memory/etc.
+5. **Backends**: web search → `retrieval/web/` (default engine `duckduckgo`, config
+   `web.search.*`); images → `routers/images.py` (`image_generations`, `image_edits`;
+   engines openai/gemini/comfyui/automatic1111; **no OpenRouter engine**).
+6. **Config switches** (`config.py`): `ENABLE_WEB_SEARCH` default **true** (1313);
+   `ENABLE_IMAGE_GENERATION` (1497) and `ENABLE_IMAGE_EDIT` (1671) default **false**,
+   image/edit model default empty. Model capability seeds: `DEFAULT_MODEL_METADATA`
+   (~1882, Venice only), applied in `utils/models.py` (~347); stored DB values beat the seed.
 
-## bench/ — already answered question
-
-"Should the backend be rewritten in Rust?" Verdict (see `bench/RESULTS.md`):
-Rust proxy saves only ~0.15–0.35 ms/request (TTFT) vs Python — under 0.1% of
-real LLM latency; the one material win is ~10× memory (6 MB vs 64 MB RSS).
-Benchmark harness: `run_bench.py` / `bench.py` driving `py_proxy.py` (FastAPI)
-and `rs_proxy/` (axum) against `mock_upstream.py`.
+**Traps:** (a) the `openai` image engine posts to `/images/generations` and falls back to
+`dall-e-2` — OpenRouter's image route is `/api/v1/images`; (b) OpenRouter `architecture`
+(modalities) is dropped in `routers/openai.py` `/openrouter/models`, so vision /
+image-output capability is never derived; (c) editing `DEFAULT_MODEL_METADATA` does not
+change existing installs.
 
 ## desktop/ — Windows launcher
 
