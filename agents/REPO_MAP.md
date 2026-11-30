@@ -37,7 +37,7 @@ redistribution.
 |---|---|
 | `backend/qwythos/` | FastAPI backend package (the bulk of the app, ~109k LOC) |
 | `src/` | SvelteKit frontend (built to `build/`, adapter-static) |
-| `agents/` | This map, `LOG.md`, and plans (`PLAN_auto_tools.md`) — see `agents/README.md` |
+| `agents/` | This map, `LOG.md`, `KNOWN_FAILURES.md`, and plans (`PLAN_auto_tools.md`) — see `agents/README.md` |
 | `desktop/` | Windows pywebview launcher (`launcher.pyw` → `app.py`) |
 | `build/` | Generated frontend build output (adapter-static); not source |
 | `docs/` | Human docs: ARCHITECTURE, CODEBASE_MAP, DATA_PERSISTENCE, ORPHANAGE_SCAN, PUBLISHING_GUIDE, RAILWAY_DEPLOYMENT, SECURITY + `design/`, `screenshots/` |
@@ -110,7 +110,9 @@ defaults. Only "wyvern" hit in code: `src/routes/auth/+page.svelte`.
 ## Chat tool pipeline — web search, image generation, code (added 2026-11-30)
 
 How a chat message ends up with tools. Read this before touching "automatic" tool use;
-the full diagnosis and fix order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.md).
+current cross-model failures (live web search, in-web-app visuals, image generation) are
+documented in [`KNOWN_FAILURES.md`](./KNOWN_FAILURES.md), and the earlier auto-tools fix
+order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.md).
 
 1. **Browser** (`src/lib/components/chat/`): `Chat.svelte` decides the composer switches
    (`webSearchEnabled`, `imageGenerationEnabled`, `codeInterpreterEnabled`) and sends
@@ -145,10 +147,18 @@ the full diagnosis and fix order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.
    (~1882, Venice only), applied in `utils/models.py` (~347); stored DB values beat the seed.
 
 **Traps:** (a) the `openai` image engine posts to `/images/generations` and falls back to
-`dall-e-2` — OpenRouter's image route is `/api/v1/images`; (b) OpenRouter `architecture`
-(modalities) is dropped in `routers/openai.py` `/openrouter/models`, so vision /
-image-output capability is never derived; (c) editing `DEFAULT_MODEL_METADATA` does not
-change existing installs.
+`dall-e-2` (and `/images/edits` with empty model) — there is no OpenRouter image engine, and
+`"modalities": ["image", "text"]` is never sent for OpenRouter image-output chat models;
+(b) OpenRouter `architecture` (modalities) is dropped in `routers/openai.py` `/openrouter/models`,
+so vision / image-output capability is never derived; (c) editing `DEFAULT_MODEL_METADATA` does
+not change existing installs; (d) `AIOHTTP_CLIENT_ALLOW_REDIRECTS=False` (`env.py:664`),
+`USER_AGENT=''` (`env.py:669`), non-JS `SafeWebBaseLoader`, and DuckDuckGo rate-limiting break
+live web search retrieval for all models; (e) under default non-legacy `function_calling`,
+non-native models skip both `chat_image_generation_handler`/legacy `<code_interpreter>` AND
+builtin tool injection (`middleware.py:2577-2618, 2664-2673`); (f) `Artifacts.svelte` throws a
+cross-origin `SecurityError` in `iframeLoadHandler` when `iframeSandboxAllowSameOrigin` is false,
+double-wraps full HTML docs, drops SVGs when HTML/CSS/JS coexists, and never auto-opens on mobile
+or unsaved chats. See [`KNOWN_FAILURES.md`](./KNOWN_FAILURES.md).
 
 ## desktop/ — Windows launcher
 

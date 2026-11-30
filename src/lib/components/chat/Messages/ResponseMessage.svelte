@@ -677,7 +677,7 @@
 			{#if !compactPreview}
 				<Name>
 					<Tooltip content={model?.name ?? message.model} placement="top-start">
-						<span id="response-message-model-name" class="line-clamp-1 text-black dark:text-white">
+						<span id="response-message-model-name" class="line-clamp-1 font-medium text-black dark:text-white">
 							{model?.name ?? message.model}
 						</span>
 					</Tooltip>
@@ -924,7 +924,7 @@
 				{:else if !edit}
 					<div
 						bind:this={buttonsContainerElement}
-						class="flex items-center justify-start overflow-x-auto whitespace-nowrap buttons text-gray-600 dark:text-gray-500 mt-0.5 [&>*]:shrink-0"
+						class="flex items-center justify-start overflow-x-auto whitespace-nowrap buttons text-gray-600 dark:text-gray-300 mt-0.5 [&>*]:shrink-0"
 					>
 						{#if message.done || siblings.length > 1}
 							{#if siblings.length > 1}

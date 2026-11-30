@@ -19,6 +19,8 @@ should read **before touching code**, and update **after** finishing work.
 
 - `REPO_MAP.md` — architecture, layout, entry points, conventions, known traps.
 - `LOG.md` — reverse-chronological agent activity log.
+- `KNOWN_FAILURES.md` — active cross-model failure register (live web search, in-web-app visuals, image generation/editing) with verified code root causes.
+- `PLAN_auto_tools.md` — auto-tools diagnosis and proposed fix order.
 
 Deeper (human-written) docs live in `../docs/` — notably `ARCHITECTURE.md`,
 `CODEBASE_MAP.md`, `PUBLISHING_GUIDE.md`, and `SECURITY.md`. The file you're

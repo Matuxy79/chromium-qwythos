@@ -3985,7 +3985,10 @@
 							}}
 						/>
 					{/if}
-					<div id="chat-pane" class="flex flex-col flex-auto min-h-0 min-w-0 z-10 w-full @container overflow-hidden">
+					<div id="chat-pane" class="relative isolate flex flex-col flex-auto min-h-0 min-w-0 z-10 w-full @container overflow-hidden">
+						{#if !embedded && !($selectedFolder?.meta?.background_image_url || $settings?.backgroundImageUrl || $config?.license_metadata?.background_image_url)}
+							<QwythosStackBackground conversation={!!history?.currentId} />
+						{/if}
 						{#if ($settings?.landingPageMode === 'chat' && !$selectedFolder) || createMessagesList(history, history.currentId).length > 0}
 							<div
 								class=" pb-2.5 flex flex-col justify-between w-full min-w-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain max-w-full z-10 scrollbar-hidden"
@@ -4208,9 +4211,6 @@
 							</div>
 						{:else}
 							<div class="relative isolate flex items-center h-full overflow-hidden">
-								{#if !($settings?.backgroundImageUrl ?? $config?.license_metadata?.background_image_url ?? null)}
-									<QwythosStackBackground />
-								{/if}
 								<div class="relative z-10 flex h-full w-full items-center">
 									<Placeholder
 										{history}

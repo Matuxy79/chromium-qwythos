@@ -278,7 +278,7 @@
 	});
 </script>
 
-<div bind:this={contentContainerElement}>
+<div bind:this={contentContainerElement} class="assistant-response-content dark:text-gray-100">
 	{#if output?.length}
 		<StructuredOutputRenderer
 			{id}
@@ -345,3 +345,18 @@
 		}}
 	/>
 {/if}
+
+<style>
+	/* Keep rendered assistant prose legible on the dark conversation background. */
+	:global(.dark) .assistant-response-content :global(.markdown-prose) {
+		--tw-prose-body: #e7e9ee;
+		--tw-prose-headings: #fff;
+		--tw-prose-lead: #e7e9ee;
+		--tw-prose-links: #e7e9ee;
+		--tw-prose-bold: #fff;
+		--tw-prose-counters: #cbd0d8;
+		--tw-prose-bullets: #cbd0d8;
+		--tw-prose-quotes: #e7e9ee;
+		--tw-prose-code: #f1f2f5;
+	}
+</style>

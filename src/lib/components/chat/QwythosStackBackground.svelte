@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { renderTier } from '$lib/runtime/renderGovernor';
 
+	export let conversation = false;
+
 	const streams = [
 		{
 			id: 'claude',
@@ -85,6 +87,7 @@
 <div
 	class="qwythos-stack"
 	class:qwythos-stack--static={$renderTier === 'static'}
+	class:qwythos-stack--conversation={conversation}
 	aria-hidden="true"
 >
 	<div class="qwythos-stack__aurora"></div>
@@ -538,6 +541,15 @@
 				transparent 100%
 			);
 		}
+	}
+
+	/* Keep the constellation visible while reducing visual noise behind messages. */
+	.qwythos-stack--conversation .qwythos-stack__veil {
+		background: rgba(255, 255, 255, 0.48);
+	}
+
+	:global(.dark) .qwythos-stack--conversation .qwythos-stack__veil {
+		background: rgba(23, 23, 23, 0.48);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
