@@ -721,11 +721,10 @@ async def get_builtin_tools(
             ]
         )
 
-    # Add web search tools if builtin category enabled AND enabled globally AND model has web_search capability
+    # Web search runs in Qwythos; it does not require a model-specific capability.
     if (
         is_builtin_tool_enabled('web_search')
         and config.get('web.search.enable')
-        and get_model_capability('web_search')
         and features.get('web_search')
         and await has_user_permission('web_search')
     ):

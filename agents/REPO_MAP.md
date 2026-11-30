@@ -115,17 +115,20 @@ the full diagnosis and fix order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.
 1. **Browser** (`src/lib/components/chat/`): `Chat.svelte` decides the composer switches
    (`webSearchEnabled`, `imageGenerationEnabled`, `codeInterpreterEnabled`) and sends
    them as `features`. Web search / code interpreter default on via
-   `lib/constants.ts` `DEFAULT_ENABLED_CHAT_FEATURES` + `lib/utils/chatFeatures.ts`
-   (availability gates: model capability, `$config.features.enable_*`, user permission,
-   terminal exclusivity). **Image generation has no default** and its switch only renders
+   `lib/constants.ts` `DEFAULT_ENABLED_CHAT_FEATURES` and the inline defaults in `Chat.svelte`
+   (server feature flags and user permissions gate both switches; code interpreter also
+   checks model capability and terminal exclusivity; web search works across models).
+   **Image generation has no default** and its switch only renders
    when `enable_image_generation` is true (`MessageInput.svelte`). Chat images are stored as
    `data:` URLs (`MessageInput.svelte` ~953).
 2. **`utils/middleware.py`** `process_chat_payload`: `use_builtin_tools` (~2646) =
    native-capable model AND UI request AND `function_calling != 'legacy'` AND
    `capabilities.builtin_tools` (default true). Then `get_builtin_tools(...)` (~2894)
    fills `form_data['tools']`. `add_file_context` (~1572) tells the model about files by
-   URL but skips `data:` URLs. **Tool Auto Mode** (~2941): non-native models get a forced
-   pre-search of the raw prompt when `features.web_search` is set.
+   URL but skips `data:` URLs. **Tool Auto Mode**: when the native web tool is unavailable
+   and `features.web_search` is set,
+   search the raw prompt and load up to three pages into cited context (or use snippets
+   when the loader is bypassed or fails). Native models get a prompt to search when needed.
 3. **`utils/tools.py`**: `model_supports_native_tools` (523 — false for Venice, for
    `capabilities.builtin_tools/tools == False`, or OpenRouter `supported_parameters`
    without `tools`) and `get_builtin_tools` (559) — each tool needs: builtin category on

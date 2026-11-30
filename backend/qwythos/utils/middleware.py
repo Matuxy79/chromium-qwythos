@@ -1358,6 +1358,35 @@ async def chat_completion_tools_handler(
     return body, {'sources': sources}
 
 
+async def load_auto_web_sources(request, search_items, bypass_loader=False):
+    """Load a few search results for models that cannot call web tools."""
+    from qwythos.retrieval.utils import get_content_from_url
+
+    async def load_result(item):
+        snippet = (item.get('snippet') or '')[:12000]
+        url = item.get('link')
+        if not url or bypass_loader:
+            return snippet
+        try:
+            content, _ = await asyncio.wait_for(get_content_from_url(request, url), timeout=12)
+            return (content or snippet)[:12000]
+        except Exception as exc:
+            log.info('Could not load web result %s: %s', url, exc)
+            return snippet
+
+    items = [item for item in search_items if isinstance(item, dict)][:3]
+    contents = await asyncio.gather(*(load_result(item) for item in items))
+    return [
+        {
+            'source': {'name': item.get('title') or item.get('link'), 'id': item.get('link') or item.get('title')},
+            'document': [content],
+            'metadata': [{'source': item.get('link', ''), 'title': item.get('title', '')}],
+        }
+        for item, content in zip(items, contents)
+        if item.get('link') or content
+    ]
+
+
 async def chat_web_search_handler(request: Request, form_data: dict, extra_params: dict, user):
     event_emitter = extra_params['__event_emitter__']
     await event_emitter(
@@ -2545,17 +2574,6 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         if 'memory' in features and features['memory'] and await Config.get('memories.system_context.enable'):
             form_data = await add_memory_context(request, form_data, user, model)
 
-        if 'web_search' in features and features['web_search']:
-            # features is client-supplied; re-check the permission the native FC path enforces.
-            if getattr(user, 'role', None) == 'admin' or await has_permission(
-                getattr(user, 'id', ''),
-                'features.web_search',
-                await Config.get('user.permissions'),
-            ):
-                # Skip forced RAG web search when native FC is enabled - model can use web_search tool
-                if metadata.get('params', {}).get('function_calling') == 'legacy':
-                    form_data = await chat_web_search_handler(request, form_data, extra_params, user)
-
         if 'image_generation' in features and features['image_generation']:
             # features is client-supplied; re-check the permission the direct /images routes enforce.
             if getattr(user, 'role', None) == 'admin' or await has_permission(
@@ -2726,6 +2744,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     # When the caller provides an explicit `tools` key in the request body,
     # skip all server-side tool resolution and pass the caller's tools through
     # unchanged.  Sending `tools: []` explicitly opts out of builtin injection.
+    native_web_search_available = False
     if payload_tools is None:
         # Server side tools
         tool_ids = metadata.get('tool_ids', None)
@@ -2901,6 +2920,14 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                 features,
                 model,
             )
+            native_web_search_available = 'search_web' in builtin_tools
+            if native_web_search_available:
+                form_data['messages'] = add_or_update_system_message(
+                    'Use web search for current or time-sensitive questions. Read relevant pages when snippets '
+                    'are insufficient, answer from the evidence with citations, and acknowledge missing information.',
+                    form_data['messages'],
+                    append=True,
+                )
             for name, tool_dict in builtin_tools.items():
                 if name not in tools_dict:
                     tools_dict[name] = tool_dict
@@ -2938,13 +2965,9 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         except Exception as e:
             log.exception(e)
 
-    # Tool Auto Mode: For models that do not support native function calling,
-    # execute web search upfront if requested and inject the findings into sources.
-    if not supports_native_tools and features.get('web_search'):
-        auto_web_search_enabled = (
-            await Config.get('web.search.enable')
-            and (model.get('info', {}).get('meta', {}).get('capabilities') or {}).get('web_search', True)
-        )
+    # When no native web tool is available, provide retrieved web context directly.
+    if features.get('web_search') and not native_web_search_available:
+        auto_web_search_enabled = await Config.get('web.search.enable')
         if auto_web_search_enabled:
             has_perm = user.role == 'admin' or await has_permission(
                 user.id, 'features.web_search', await Config.get('user.permissions')
@@ -2978,25 +3001,13 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                         except Exception:
                             search_items = []
 
+                    if isinstance(search_items, dict) and search_items.get('error'):
+                        raise RuntimeError(search_items['error'])
+
                     if isinstance(search_items, list) and search_items:
-                        web_sources = []
-                        for item in search_items:
-                            if isinstance(item, dict) and (item.get('link') or item.get('snippet')):
-                                web_sources.append(
-                                    {
-                                        'source': {
-                                            'name': item.get('title') or item.get('link'),
-                                            'id': item.get('link') or item.get('title'),
-                                        },
-                                        'document': [item.get('snippet', '')],
-                                        'metadata': [
-                                            {
-                                                'source': item.get('link', ''),
-                                                'title': item.get('title', ''),
-                                            }
-                                        ],
-                                    }
-                                )
+                        web_sources = await load_auto_web_sources(
+                            request, search_items, bypass_loader=await Config.get('web.search.bypass_web_loader')
+                        )
 
                         if web_sources:
                             sources.extend(web_sources)

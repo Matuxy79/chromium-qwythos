@@ -1,5 +1,10 @@
 # Agent activity log
 
+## 2026-11-30 ? Web search across models
+- Made web search available across model capability settings while keeping the server flag, user permission, confirmation, and user opt-out gates.
+- Models without an available native web tool receive up to three loaded pages as cited context, falling back to snippets if loading fails or the loader is disabled. Native tools are prompted to search current questions and read relevant pages.
+- Verification: Python source tests cover page content, fallback, bounded output and loader bypass; existing tool auto mode tests pass. Svelte components compile. Live Railway behavior and physical devices were not tested.
+
 ## 2026-11-30 ? Complete main merge
 - Resolved Chat.svelte using the newer local version from be0cfe6 while retaining the other staged incoming changes.
 - Verified: no unmerged index entries, git diff --cached --check, and 12 chatFeatures utility tests passed. The selected Chat.svelte uses its local inline feature-default logic.

@@ -343,10 +343,9 @@
 	 * Whether a chat feature should open switched on.
 	 *
 	 * Availability is checked first and always wins: the selected model(s) must
-	 * support the capability (missing keys count as supported, matching how the
-	 * message input decides to render the switch), the server must have the
-	 * feature enabled, and the user must have permission for it. Only then does
-	 * the code-level default from `DEFAULT_ENABLED_CHAT_FEATURES` decide, with an
+	 * support code interpreter when requested; web search is provided by Qwythos.
+	 * The server must have the feature enabled, and the user must have permission.
+	 * The code-level default from `DEFAULT_ENABLED_CHAT_FEATURES` then applies, with an
 	 * explicit "Never" in Settings > Interface honoured as a per-user opt-out.
 	 */
 	const featureDefault = (feature: 'web_search' | 'code_interpreter'): boolean => {
@@ -359,10 +358,12 @@
 			return false;
 		}
 
-		const capable = modelIds.every((id) => {
-			const model = ($models ?? []).find((m) => m.id === id);
-			return model ? (model.info?.meta?.capabilities?.[feature] ?? true) : false;
-		});
+		const capable =
+			feature === 'web_search' ||
+			modelIds.every((id) => {
+				const model = ($models ?? []).find((m) => m.id === id);
+				return model ? (model.info?.meta?.capabilities?.[feature] ?? true) : false;
+			});
 		if (!capable) {
 			return false;
 		}

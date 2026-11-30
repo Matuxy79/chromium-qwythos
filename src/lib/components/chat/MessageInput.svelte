@@ -632,13 +632,6 @@
 		modelCapabilitiesById
 	);
 
-	let webSearchCapableModels = [];
-	$: webSearchCapableModels = getCapableModelIds(
-		selectedModelIds,
-		'web_search',
-		modelCapabilitiesById
-	);
-
 	let imageGenerationCapableModels = [];
 	$: imageGenerationCapableModels = getCapableModelIds(
 		selectedModelIds,
@@ -673,7 +666,6 @@
 
 	let showWebSearchButton = false;
 	$: showWebSearchButton =
-		selectedModelIds.length === webSearchCapableModels.length &&
 		$config?.features?.enable_web_search &&
 		($_user.role === 'admin' || $_user?.permissions?.features?.web_search);
 
