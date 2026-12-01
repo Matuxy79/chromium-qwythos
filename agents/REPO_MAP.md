@@ -66,6 +66,12 @@ at `/ws`, plus routers (all from `routers/`):
 - Observatory: `observatory` `/api/v1/observatory` reads bounded, user-owned saved
   message summaries. It does not expose prompts, tool arguments or results, and its
   reconstructed observations are not live traces or proof of execution order.
+  Endpoints (all `get_verified_user`, own data only): `/runs`, `/runs/{chat_id}/{message_id}`,
+  `/memory`, `/rag`, `/consensus`, `/security`. Pure helpers live in
+  `utils/observatory.py`; tests in `test/test_observatory.py` (`python test/test_observatory.py`,
+  12 tests). Each response carries a `provenance` block (`live: false`, note, limitations) —
+  keep it and show it; per-turn memory injection, similarity scores, council agreement and
+  injection alerts are NOT recorded anywhere yet.
 
 Middleware stack (order matters, `main.py:870-907`): CORS → Compress →
 Redirect → SecurityHeaders → CommitSession → AuthToken → WebsocketUpgradeGuard.
@@ -95,7 +101,7 @@ SvelteKit 2 + Svelte 5 + Vite 5 + TS + Tailwind 4. Build runs
 
 - `src/routes/` — `(app)/` is the main shell: `home`, `c` (chats), `admin`,
   `workspace`, `playground`, `channels`, `notes`, `calendar`, `automations`,
-  `council`, `folders`, and `observatory` (recorded execution summaries and per-user model analytics).
+  `council`, `folders`, and `observatory` (six tabs: Execution Graph, Model Analytics, Memory, RAG, Consensus, Security — components in `src/lib/components/observatory/`, client in `src/lib/apis/observatory/`).
   Plus `auth/`, `s/` (shared), `watch/`, `error/`.
 - `src/lib/apis/` — one directory per backend feature (~30), mirrors the router
   list above, plus `streaming/`.

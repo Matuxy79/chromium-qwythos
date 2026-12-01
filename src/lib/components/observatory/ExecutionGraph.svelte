@@ -10,6 +10,7 @@
 
 	export let events: ObservatoryEvent[] = [];
 	export let selectedEventId: string | null = null;
+	export let zoom = 1;
 	export let onSelect: (event: ObservatoryEvent) => void = () => {};
 
 	type NodeTone = 'input' | 'context' | 'tool' | 'retrieval' | 'model' | 'response' | 'other';
@@ -34,12 +35,12 @@
 		dashed: boolean;
 	};
 
-	const NODE_W = 192;
-	const NODE_H = 74;
-	const COL_GAP = 26;
-	const ROW_GAP = 42;
-	const PAD_X = 28;
-	const PAD_Y = 26;
+	const NODE_W = 156;
+	const NODE_H = 70;
+	const COL_GAP = 14;
+	const ROW_GAP = 36;
+	const PAD_X = 16;
+	const PAD_Y = 20;
 	const MAX_PER_ROW = 3;
 
 	const toneForType = (type: string): NodeTone => {
@@ -69,7 +70,7 @@
 			case 'context':
 				return 'STATE';
 			case 'web_search':
-				return 'WEB TOOL';
+				return 'TOOL';
 			case 'tool':
 				return 'TOOL';
 			case 'retrieval':
@@ -140,8 +141,6 @@
 			stageMap.set(stage, bucket);
 		}
 
-		// Expand any stage with > MAX_PER_ROW items into consecutive visual rows
-		// while preserving logical stage connectivity.
 		const rows: Array<{ stage: number; items: ObservatoryEvent[] }> = [];
 		const sortedStages = [...stageMap.keys()].sort((a, b) => a - b);
 		for (const stage of sortedStages) {
@@ -153,7 +152,7 @@
 
 		const maxCols = Math.max(1, ...rows.map((row) => row.items.length));
 		const innerWidth = maxCols * NODE_W + (maxCols - 1) * COL_GAP;
-		const stageWidth = Math.max(320, innerWidth + PAD_X * 2);
+		const stageWidth = Math.max(300, innerWidth + PAD_X * 2);
 		const stageHeight =
 			rows.length > 0 ? PAD_Y * 2 + rows.length * NODE_H + (rows.length - 1) * ROW_GAP : 200;
 
@@ -189,14 +188,13 @@
 		for (let i = 0; i < rowGroups.length - 1; i++) {
 			const sources = rowGroups[i];
 			const targets = rowGroups[i + 1];
-			// Connect each source to each target (bounded because MAX_PER_ROW = 3).
 			for (const src of sources) {
 				for (const dst of targets) {
 					const x1 = src.x + src.w / 2;
 					const y1 = src.y + src.h;
 					const x2 = dst.x + dst.w / 2;
 					const y2 = dst.y;
-					const dy = Math.max(20, (y2 - y1) * 0.55);
+					const dy = Math.max(18, (y2 - y1) * 0.55);
 					const d = `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2 - 2}`;
 					edges.push({
 						id: `${src.event.id}->${dst.event.id}`,
@@ -210,90 +208,104 @@
 
 		return { positioned, edges, stageWidth, stageHeight };
 	})();
+
+	$: scaledWidth = Math.round(layout.stageWidth * zoom);
+	$: scaledHeight = Math.round(layout.stageHeight * zoom);
 </script>
 
 <div class="graph-canvas" aria-label="Execution graph">
 	<div class="canvas-toolbar">
-		<span class="provenance-pill">
+		<span class="provenance-pill" title="Built from saved chat messages, not a live trace.">
 			<span class="provenance-dot" aria-hidden="true"></span>
 			Reconstructed from saved records
 		</span>
-		<span class="node-count">{events.length} {events.length === 1 ? 'node' : 'nodes'}</span>
+		<span class="node-count tabular-nums">{events.length} {events.length === 1 ? 'node' : 'nodes'}</span>
 	</div>
+
+	<p class="graph-note" data-testid="graph-note">
+		Arrows join stages (input, context, tools and retrieval, model, response). They show how saved
+		records are grouped, not recorded execution order or parentage, and temporary chats are not
+		included.
+	</p>
 
 	<div class="graph-scroll">
-		<div
-			class="graph-stage"
-			style="width: {layout.stageWidth}px; height: {layout.stageHeight}px;"
-		>
-			<svg
-				class="graph-edges"
-				width={layout.stageWidth}
-				height={layout.stageHeight}
-				viewBox="0 0 {layout.stageWidth} {layout.stageHeight}"
-				aria-hidden="true"
+		<div class="graph-zoom-box" style="width: {scaledWidth}px; height: {scaledHeight}px;">
+			<div
+				class="graph-stage"
+				style="width: {layout.stageWidth}px; height: {layout.stageHeight}px; transform: scale({zoom}); transform-origin: top left;"
 			>
-				<defs>
-					{#each ['input', 'context', 'tool', 'retrieval', 'model', 'response', 'other'] as tone}
-						<marker
-							id="arrow-{tone}"
-							viewBox="0 0 10 10"
-							refX="8"
-							refY="5"
-							markerWidth="6"
-							markerHeight="6"
-							orient="auto-start-reverse"
-						>
-							<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" class="marker-{tone}" />
-						</marker>
-					{/each}
-				</defs>
-				{#each layout.edges as edge (edge.id)}
-					<path
-						d={edge.d}
-						class="edge-path edge-{edge.tone}"
-						class:edge-dashed={edge.dashed}
-						marker-end="url(#arrow-{edge.tone})"
-					/>
-				{/each}
-			</svg>
-
-			{#each layout.positioned as node (node.event.id)}
-				<button
-					type="button"
-					class="graph-node tone-{node.tone}"
-					class:node-selected={selectedEventId === node.event.id}
-					class:node-error={node.event.status === 'error' || node.event.status === 'failed'}
-					aria-pressed={selectedEventId === node.event.id}
-					style="left: {node.x}px; top: {node.y}px; width: {node.w}px; height: {node.h}px;"
-					on:click={() => onSelect(node.event)}
+				<svg
+					class="graph-edges"
+					width={layout.stageWidth}
+					height={layout.stageHeight}
+					viewBox="0 0 {layout.stageWidth} {layout.stageHeight}"
+					aria-hidden="true"
 				>
-					<span class="node-kind">
-						<span class="node-dot" aria-hidden="true"></span>
-						<span>{node.badge}</span>
-					</span>
-					<strong class="node-title" title={node.title}>{node.title}</strong>
-					<span class="node-sub" title={node.subtitle}>{node.subtitle}</span>
-				</button>
-			{/each}
+					<defs>
+						{#each ['input', 'context', 'tool', 'retrieval', 'model', 'response', 'other'] as tone}
+							<marker
+								id="arrow-{tone}"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" class="marker-{tone}" />
+							</marker>
+						{/each}
+					</defs>
+					{#each layout.edges as edge (edge.id)}
+						<path
+							d={edge.d}
+							class="edge-path edge-{edge.tone}"
+							class:edge-dashed={edge.dashed}
+							marker-end="url(#arrow-{edge.tone})"
+						/>
+					{/each}
+				</svg>
+
+				{#each layout.positioned as node (node.event.id)}
+					<button
+						type="button"
+						class="graph-node tone-{node.tone}"
+						class:node-selected={selectedEventId === node.event.id}
+						class:node-error={node.event.status === 'error' || node.event.status === 'failed'}
+						aria-pressed={selectedEventId === node.event.id}
+						style="left: {node.x}px; top: {node.y}px; width: {node.w}px; height: {node.h}px;"
+						on:click={() => onSelect(node.event)}
+					>
+						<span class="node-kind">
+							<span class="node-dot" aria-hidden="true"></span>
+							<span>{node.badge}</span>
+						</span>
+						<strong class="node-title" title={node.title}>{node.title}</strong>
+						<span class="node-sub" title={node.subtitle}>{node.subtitle}</span>
+					</button>
+				{/each}
+			</div>
 		</div>
 	</div>
+
 </div>
 
 <style>
 	.graph-canvas {
 		position: relative;
+		min-width: 0;
+		flex: 1;
 		display: flex;
 		flex-direction: column;
-		min-height: 29rem;
-		padding: 1rem 1.25rem 1.5rem;
+		min-height: 28rem;
+		padding: 0.95rem 1rem 1.35rem;
 		background-color: #f8fafc;
 		background-image: radial-gradient(#d4dce6 0.9px, transparent 0.9px);
 		background-size: 16px 16px;
 	}
 	:global(.dark) .graph-canvas {
-		background-color: #0b0e13;
-		background-image: radial-gradient(#242b35 0.9px, transparent 0.9px);
+		background-color: #090c12;
+		background-image: radial-gradient(#222938 0.9px, transparent 0.9px);
 	}
 
 	.canvas-toolbar {
@@ -308,7 +320,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.45rem;
-		padding: 0.25rem 0.65rem;
+		padding: 0.22rem 0.65rem;
 		border-radius: 999px;
 		border: 1px solid #dbe2ec;
 		background: rgba(255, 255, 255, 0.85);
@@ -317,19 +329,19 @@
 		font-weight: 500;
 	}
 	:global(.dark) .provenance-pill {
-		border-color: #252d39;
-		background: rgba(17, 22, 29, 0.88);
-		color: #9ca3af;
+		border-color: #242b3c;
+		background: rgba(16, 20, 30, 0.9);
+		color: #9aa5b8;
 	}
 
 	.provenance-dot {
-		width: 0.42rem;
-		height: 0.42rem;
+		width: 0.4rem;
+		height: 0.4rem;
 		border-radius: 999px;
-		background: #64748b;
+		background: #6366f1;
 	}
 	:global(.dark) .provenance-dot {
-		background: #60a5fa;
+		background: #818cf8;
 	}
 
 	.node-count {
@@ -338,17 +350,31 @@
 		color: #64748b;
 	}
 	:global(.dark) .node-count {
-		color: #8b95a5;
+		color: #8b95a8;
 	}
 
 	.graph-scroll {
 		flex: 1;
-		overflow-x: auto;
+		overflow: auto;
+	}
+
+	.graph-note {
+		margin: 0 0 0.6rem;
+		font-size: 0.72rem;
+		line-height: 1.45;
+		color: #64748b;
+	}
+	:global(.dark) .graph-note {
+		color: #8b95a8;
+	}
+
+	.graph-zoom-box {
+		margin-inline: auto;
+		position: relative;
 	}
 
 	.graph-stage {
 		position: relative;
-		margin-inline: auto;
 	}
 
 	.graph-edges {
@@ -365,37 +391,37 @@
 		stroke-opacity: 0.65;
 	}
 	:global(.dark) .edge-path {
-		stroke: #4b5563;
-		stroke-opacity: 0.75;
+		stroke: #4c566a;
+		stroke-opacity: 0.8;
 	}
 	.edge-dashed {
 		stroke-dasharray: 4 4;
 	}
 	.edge-tool {
 		stroke: #d97706;
-		stroke-opacity: 0.7;
+		stroke-opacity: 0.75;
 	}
 	:global(.dark) .edge-tool {
 		stroke: #f59e0b;
-		stroke-opacity: 0.72;
+		stroke-opacity: 0.8;
 	}
 	.edge-retrieval {
 		stroke: #7c3aed;
-		stroke-opacity: 0.65;
+		stroke-opacity: 0.7;
 	}
 	:global(.dark) .edge-retrieval {
 		stroke: #a78bfa;
-		stroke-opacity: 0.7;
+		stroke-opacity: 0.75;
 	}
 	.edge-model,
 	.edge-response {
 		stroke: #059669;
-		stroke-opacity: 0.7;
+		stroke-opacity: 0.75;
 	}
 	:global(.dark) .edge-model,
 	:global(.dark) .edge-response {
 		stroke: #34d399;
-		stroke-opacity: 0.7;
+		stroke-opacity: 0.78;
 	}
 
 	.marker-input,
@@ -406,7 +432,7 @@
 	:global(.dark) .marker-input,
 	:global(.dark) .marker-context,
 	:global(.dark) .marker-other {
-		fill: #6b7280;
+		fill: #64748b;
 	}
 	.marker-tool {
 		fill: #d97706;
@@ -436,8 +462,8 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.18rem;
-		padding: 0.5rem 0.75rem;
+		gap: 0.16rem;
+		padding: 0.45rem 0.65rem;
 		border-radius: 0.7rem;
 		border: 1.25px solid color-mix(in srgb, var(--node-color) 55%, transparent);
 		background: #ffffff;
@@ -451,21 +477,21 @@
 	}
 	:global(.dark) .graph-node {
 		--node-color: #94a3b8;
-		background: #141921;
-		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+		background: #131823;
+		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 	}
 
 	.tone-input {
 		--node-color: #475569;
 	}
 	:global(.dark) .tone-input {
-		--node-color: #94a3b8;
+		--node-color: #93a3ba;
 	}
 	.tone-context {
 		--node-color: #6366f1;
 	}
 	:global(.dark) .tone-context {
-		--node-color: #818cf8;
+		--node-color: #8b95ff;
 	}
 	.tone-tool {
 		--node-color: #b45309;
@@ -499,21 +525,21 @@
 		border-color: var(--node-color);
 	}
 	.graph-node:focus-visible {
-		outline: 2px solid #3b82f6;
+		outline: 2px solid #6366f1;
 		outline-offset: 2px;
 	}
 	.graph-node.node-selected {
 		border-color: var(--node-color);
 		box-shadow:
 			0 0 0 2px var(--node-color),
-			0 6px 20px color-mix(in srgb, var(--node-color) 24%, transparent);
+			0 6px 22px color-mix(in srgb, var(--node-color) 28%, transparent);
 	}
 
 	.node-kind {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-		font-size: 0.62rem;
+		font-size: 0.6rem;
 		font-weight: 700;
 		letter-spacing: 0.06em;
 		color: var(--node-color);
@@ -529,7 +555,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.8rem;
+		font-size: 0.78rem;
 		font-weight: 600;
 		color: #0f172a;
 	}
@@ -541,7 +567,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.68rem;
+		font-size: 0.66rem;
 		color: #64748b;
 	}
 	:global(.dark) .node-sub {
