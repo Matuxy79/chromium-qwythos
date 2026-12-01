@@ -144,6 +144,7 @@ from qwythos.models.models import Models
 from qwythos.models.users import Users
 from qwythos.routers import (
     analytics,
+    observatory,
     audio,
     auths,
     automations,
@@ -915,6 +916,7 @@ app.include_router(users.router, prefix='/api/v1/users', tags=['users'])
 
 app.include_router(channels.router, prefix='/api/v1/channels', tags=['channels'])
 app.include_router(chats.router, prefix='/api/v1/chats', tags=['chats'])
+app.include_router(observatory.router, prefix='/api/v1/observatory', tags=['observatory'])
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])
 
 

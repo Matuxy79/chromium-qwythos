@@ -48,7 +48,7 @@
 				id="logo"
 				crossorigin="anonymous"
 				src="/static/favicon.png"
-				class="size-6 rounded-full"
+				class="size-6 object-contain"
 				alt="logo"
 			/>
 		</div>

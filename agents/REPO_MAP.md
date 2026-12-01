@@ -63,6 +63,9 @@ at `/ws`, plus routers (all from `routers/`):
 - Knowledge/RAG: `knowledge`, `retrieval`
 - Extensibility: `tools`, `functions`, `prompts`, `evaluations`
 - Misc: `tasks`, `images`, `audio`, `scim` (conditional), `webhooks via utils`
+- Observatory: `observatory` `/api/v1/observatory` reads bounded, user-owned saved
+  message summaries. It does not expose prompts, tool arguments or results, and its
+  reconstructed observations are not live traces or proof of execution order.
 
 Middleware stack (order matters, `main.py:870-907`): CORS → Compress →
 Redirect → SecurityHeaders → CommitSession → AuthToken → WebsocketUpgradeGuard.
@@ -92,7 +95,8 @@ SvelteKit 2 + Svelte 5 + Vite 5 + TS + Tailwind 4. Build runs
 
 - `src/routes/` — `(app)/` is the main shell: `home`, `c` (chats), `admin`,
   `workspace`, `playground`, `channels`, `notes`, `calendar`, `automations`,
-  `council`, `folders`. Plus `auth/`, `s/` (shared), `watch/`, `error/`.
+  `council`, `folders`, and `observatory` (recorded execution summaries and per-user model analytics).
+  Plus `auth/`, `s/` (shared), `watch/`, `error/`.
 - `src/lib/apis/` — one directory per backend feature (~30), mirrors the router
   list above, plus `streaming/`.
 - `src/lib/components/` — `chat/` (the beast: MessageInput, Messages/, Settings/,
@@ -106,6 +110,31 @@ SvelteKit 2 + Svelte 5 + Vite 5 + TS + Tailwind 4. Build runs
 
 Brand strings ("qwythos") live in auth page, settings About/General, config API
 defaults. Only "wyvern" hit in code: `src/routes/auth/+page.svelte`.
+
+### Brand assets — the Q icon (added 2026-11-30)
+- **Source of truth is `static/static/*`** (SvelteKit copies it to `build/static/`).
+  At import, `backend/qwythos/config.py:260-294` wipes `STATIC_DIR`
+  (`backend/qwythos/static/`) and re-copies `build/static/` into it, so editing
+  only the backend copy does not stick. Both folders are tracked; keep them
+  identical. Root `static/favicon.png|ico` serve `/favicon.png` (the `onerror`
+  fallbacks and `safeImageUrl`).
+- Files: `favicon.png` = `logo.png` = `splash.png` = `splash-dark.png` (512²,
+  transparent), `favicon.ico` + `qwythos.ico` (16–256, built from `favicon.png` by
+  `scripts/generate-brand-icons.py`, needs Pillow — the project `.venv` has none,
+  use the system Python), `favicon.svg` (a 256px PNG wrapped in SVG),
+  `favicon-96x96`, `apple-touch-icon` (180), `web-app-manifest-192/512`. The
+  cleaned masters live outside the repo in `dev/logo/clean/`.
+- **Render rule:** the Q is transparent and its tail reaches the lower-right
+  corner. `rounded-full` / `rounded-2xl` chops the tail (≈5.6% of the artwork) and
+  `dark:invert` recolours it — use `object-contain` instead. Still circle-cropped
+  on purpose: model avatars (`chat/Messages/ProfileImage`, `chat/ChatPlaceholder`,
+  `chat/Placeholder`), because they also show uploaded photos. `app.html`
+  `html.her #logo-her` still has `filter: invert(1)` (the "her" theme only).
+- **Caching:** `vite.config.ts` PWA precaches the icons with hash revisions (they
+  refresh on the next service-worker update), but also has runtime `CacheFirst`
+  (30 days) for `/static/*` and images, and the server sends
+  `Cache-Control: max-age=86400`. A returning browser may need a hard refresh;
+  Chrome's tab-favicon cache is sticky.
 
 ## Chat tool pipeline — web search, image generation, code (added 2026-11-30)
 
