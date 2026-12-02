@@ -1905,6 +1905,12 @@ DEFAULT_MODEL_METADATA = {
         'context_window': 33000,
         'tags': ['uncensored', 'venice', 'mistral', 'instruct', '24b'],
     },
+    # OpenRouter's own ID for the same model. Only the vision flag is mirrored: the rest of
+    # the seed stays keyed to 'venice-uncensored', so this ID changes nothing else. Models
+    # listed without modality data (for example, added by hand) rely on this entry.
+    'cognitivecomputations/dolphin-mistral-24b-venice-edition': {
+        'capabilities': {'vision': False},
+    },
     **default_model_metadata,  # User-provided metadata overrides defaults
 }
 

@@ -2,6 +2,7 @@ import asyncio
 import copy
 import logging
 import sys
+import time
 
 from aiocache import cached
 from fastapi import Request
@@ -39,6 +40,96 @@ def is_virtual_model(model: dict | None) -> bool:
     if not model:
         return False
     return bool(model.get('arena') or model.get('council') or model.get('owned_by') in VIRTUAL_MODEL_OWNERS)
+
+
+def get_declared_input_modalities(model: dict | None) -> list[str] | None:
+    """Input modalities the provider declares for a model, or None when it says nothing.
+
+    OpenRouter lists them as `architecture.input_modalities`. The catalog entry is kept on
+    the model dict itself and again under `openai` (routers/openai.py), so check both.
+    """
+    if not isinstance(model, dict):
+        return None
+    for source in (model, model.get('openai')):
+        if not isinstance(source, dict):
+            continue
+        architecture = source.get('architecture')
+        if isinstance(architecture, dict):
+            modalities = architecture.get('input_modalities')
+            if isinstance(modalities, list) and modalities:
+                return [str(modality).lower() for modality in modalities]
+    return None
+
+
+def model_supports_vision(model: dict | None) -> bool:
+    """False only when the model's vision capability is explicitly off.
+
+    A missing `vision` key counts as supported, the same way the frontend reads it.
+    """
+    if not isinstance(model, dict):
+        return True
+    info = model.get('info')
+    meta = info.get('meta') if isinstance(info, dict) else None
+    capabilities = meta.get('capabilities') if isinstance(meta, dict) else None
+    return not (isinstance(capabilities, dict) and capabilities.get('vision') is False)
+
+
+def apply_input_modality_capabilities(models: list[dict]) -> None:
+    """Turn `vision` off for models whose provider declares no image input.
+
+    A text-only declaration overrides a saved or default `vision: true`, because the
+    provider rejects the whole request when it receives an image part. An explicit
+    `vision: false` is left as is, and models with no declaration are not touched.
+    Custom models take the declaration of their base model.
+    """
+    by_id = {model.get('id'): model for model in models if isinstance(model, dict)}
+    for model in models:
+        if not isinstance(model, dict):
+            continue
+        modalities = get_declared_input_modalities(model)
+        if modalities is None:
+            info = model.get('info')
+            base_model_id = info.get('base_model_id') if isinstance(info, dict) else None
+            base_model = by_id.get(base_model_id) if base_model_id else None
+            if base_model is not None and base_model is not model:
+                modalities = get_declared_input_modalities(base_model)
+        if modalities is None or 'image' in modalities:
+            continue
+
+        if not isinstance(model.get('info'), dict):
+            model['info'] = {}
+        if not isinstance(model['info'].get('meta'), dict):
+            model['info']['meta'] = {}
+        meta = model['info']['meta']
+        if not isinstance(meta.get('capabilities'), dict):
+            meta['capabilities'] = {}
+        meta['capabilities']['vision'] = False
+
+
+# Providers refuse an image part sent to a text-only model with this message (OpenRouter's
+# wording). Seeing it means the declared modalities were missing or stale, so the model is
+# treated as text-only for IMAGE_REFUSAL_TTL_SECONDS, and requests skip the images meanwhile.
+IMAGE_REFUSAL_MESSAGE = 'no endpoints found that support image input'
+IMAGE_REFUSAL_TTL_SECONDS = 6 * 60 * 60
+_image_refusals: dict[str, float] = {}
+
+
+def is_image_refusal(text: str | None) -> bool:
+    return IMAGE_REFUSAL_MESSAGE in (text or '').lower()
+
+
+def mark_images_refused(model_id: str, now: float | None = None) -> None:
+    _image_refusals[model_id] = (time.monotonic() if now is None else now) + IMAGE_REFUSAL_TTL_SECONDS
+
+
+def images_refused(model_id: str, now: float | None = None) -> bool:
+    expires_at = _image_refusals.get(model_id)
+    if expires_at is None:
+        return False
+    if (time.monotonic() if now is None else now) < expires_at:
+        return True
+    _image_refusals.pop(model_id, None)
+    return False
 
 
 async def fetch_ollama_models(request: Request, user: UserModel = None):
@@ -386,6 +477,9 @@ async def get_all_models(request, refresh: bool = False, user: UserModel = None)
                     meta['capabilities'] = {**value, **existing}
                 elif meta.get(key) is None:
                     meta[key] = copy.deepcopy(value)
+
+    # Provider-declared input modalities decide `vision`, whatever a saved default says.
+    apply_input_modality_capabilities(models)
 
     # Batch-fetch all function valves in one query to avoid N+1 DB hits
     # inside get_action_priority (previously called per action × per model).

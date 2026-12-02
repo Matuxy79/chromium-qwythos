@@ -216,6 +216,16 @@ for version in soup.find_all('h2'):
 CHANGELOG = changelog_json
 
 ####################################
+# PERCEPTION: a hosted vision model describes images for models that cannot read them
+####################################
+
+PERCEPTION_ENABLED = os.getenv('PERCEPTION_ENABLED', 'True').lower() == 'true'
+PERCEPTION_MODEL = os.getenv('PERCEPTION_MODEL', 'qwen/qwen3-vl-30b-a3b-instruct')
+PERCEPTION_MAX_CALLS_PER_REQUEST = int(os.getenv('PERCEPTION_MAX_CALLS_PER_REQUEST', '4'))
+PERCEPTION_MAX_TOKENS = int(os.getenv('PERCEPTION_MAX_TOKENS', '900'))
+PERCEPTION_TIMEOUT_SECONDS = int(os.getenv('PERCEPTION_TIMEOUT_SECONDS', '45'))
+
+####################################
 # DATA/FRONTEND BUILD DIR
 ####################################
 

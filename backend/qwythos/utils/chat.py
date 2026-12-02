@@ -32,8 +32,16 @@ from qwythos.utils.filter import (
     get_filter_functions,
     process_filter_functions,
 )
-from qwythos.utils.models import check_model_access, get_all_models
+from qwythos.utils.models import (
+    check_model_access,
+    get_all_models,
+    images_refused,
+    is_image_refusal,
+    mark_images_refused,
+    model_supports_vision,
+)
 from qwythos.utils.payload import convert_payload_openai_to_ollama
+from qwythos.utils.perception import describe_images
 from qwythos.utils.response import (
     convert_response_ollama_to_openai,
     convert_streaming_response_ollama_to_openai,
@@ -146,6 +154,48 @@ async def generate_direct_chat_completion(
             raise Exception(res['error'])
 
         return res
+
+
+async def _drop_images_if_unsupported(form_data: dict, model: dict, model_id: str) -> None:
+    """Replace image parts with descriptions, or with notes, when the model cannot read images."""
+    if model_supports_vision(model) and not images_refused(model_id):
+        return
+    messages, described, omitted = await describe_images(
+        form_data.get('messages') or [], model.get('name') or model_id
+    )
+    if described or omitted:
+        form_data['messages'] = messages
+
+
+def _is_image_refusal(response) -> bool:
+    """True when a provider error response says it cannot take image input."""
+    status_code = getattr(response, 'status_code', None)
+    if not isinstance(status_code, int) or status_code < 400:
+        return False
+    body = getattr(response, 'body', None)
+    if isinstance(body, bytes):
+        body = body.decode('utf-8', errors='ignore')
+    return is_image_refusal(body if isinstance(body, str) else '')
+
+
+async def _send_openai_chat(request: Request, form_data: dict, user: Any, model: dict, model_id: str):
+    """Send to an OpenAI-compatible provider; if it refuses the images, retry once with descriptions."""
+    response = await generate_openai_chat_completion(request=request, form_data=form_data, user=user)
+    if not _is_image_refusal(response):
+        return response
+
+    messages, described, omitted = await describe_images(
+        form_data.get('messages') or [], model.get('name') or model_id
+    )
+    if not (described or omitted):
+        return response
+
+    # The provider refused the images, so its modality data was missing or stale.
+    # Remember that, and retry once with descriptions in place of the images.
+    mark_images_refused(model_id)
+    log.warning(f'Provider refused images for {model_id}; retrying with {described} description(s)')
+    form_data['messages'] = messages
+    return await generate_openai_chat_completion(request=request, form_data=form_data, user=user)
 
 
 async def generate_chat_completion(
@@ -280,6 +330,10 @@ async def generate_chat_completion(
                     'selected_model_id': selected_model_id,
                 }
 
+        # A text-only model rejects any image part, and the provider then refuses the whole
+        # request, so drop the images here and leave a note where each one was.
+        await _drop_images_if_unsupported(form_data, model, model_id)
+
         if model.get('council'):
             from qwythos.utils.council import generate_council_chat_completion
 
@@ -306,11 +360,7 @@ async def generate_chat_completion(
             else:
                 return convert_response_ollama_to_openai(response)
         else:
-            return await generate_openai_chat_completion(
-                request=request,
-                form_data=form_data,
-                user=user,
-            )
+            return await _send_openai_chat(request, form_data, user, model, model_id)
 
 
 chat_completion = generate_chat_completion

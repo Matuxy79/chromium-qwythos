@@ -663,6 +663,36 @@ def strip_empty_content_blocks(messages: list[dict]) -> list[dict]:
     return messages
 
 
+def strip_image_parts(messages: list[dict], model_name: str) -> tuple[list[dict], int]:
+    """
+    Remove image parts from chat messages for a model that cannot read images.
+
+    Each message that loses images gets a short text note in their place, so the
+    model knows an attachment was left out instead of answering as if it saw it.
+    Returns the cleaned messages and how many images were removed.
+    """
+    image_types = ('image_url', 'input_image')
+    cleaned = []
+    removed = 0
+    for message in messages:
+        content = message.get('content') if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            cleaned.append(message)
+            continue
+
+        parts = [part for part in content if not (isinstance(part, dict) and part.get('type') in image_types)]
+        count = len(content) - len(parts)
+        if count == 0:
+            cleaned.append(message)
+            continue
+
+        removed += count
+        noun = 'image' if count == 1 else 'images'
+        parts.append({'type': 'text', 'text': f'[{count} {noun} omitted: {model_name} cannot read images.]'})
+        cleaned.append({**message, 'content': parts})
+    return cleaned, removed
+
+
 def openai_chat_message_template(model: str, message_id: str | None = None):
     return {
         'id': message_id if message_id else f'{model}-{str(uuid.uuid4())}',

@@ -82,7 +82,8 @@ Other key modules:
 - `models/` — 26 SQLAlchemy model modules; sessions via `internal/db.py`
 - `utils/` — ~50 modules: `auth.py`, `oauth.py`, `chat.py`, `middleware.py`,
   `plugin.py`, `filter.py`, `tools.py`, `mcp/`, `telemetry/`, `images/`,
-  `council.py`, `subagents.py`, `context_compaction.py`, `openrouter.py`
+  `council.py`, `subagents.py`, `context_compaction.py`, `openrouter.py`,
+  `perception.py` (hosted vision model describes images for text-only models, cached by image hash)
   (v0.12 OpenRouter key resolver used by chat, RAG, audio, images)
 - `retrieval/` — RAG: `loaders/` (10 engines), `vector/dbs/` (15 vector backends),
   `web/` (33 search providers), `models/` (rerankers)

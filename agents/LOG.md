@@ -1,5 +1,47 @@
 # Agent activity log
 
+## 2026-12-02 — Hosted perception: a vision model describes images for text-only models
+
+- New `backend/qwythos/utils/perception.py`. When an image reaches a model that cannot read images, `describe_images` replaces each image part with a text block holding `<ocr>` (the text in the image, verbatim) and `<visual_summary>`, marked as machine-generated. A hosted vision model (`PERCEPTION_MODEL`, default `qwen/qwen3-vl-30b-a3b-instruct`) produces both in one call through the app's OpenRouter connection. OCR is done by that model, so no local OCR engine is installed.
+- Descriptions are cached on disk in `DATA_DIR/perception`, keyed by image sha256, pipeline version and model, so one image costs one call in any chat. Failed calls and replies without the expected tags are not cached.
+- At most `PERCEPTION_MAX_CALLS_PER_REQUEST` (4) new images per request go to the model; the rest get a short omission note. Calls run concurrently, each with `PERCEPTION_TIMEOUT_SECONDS`.
+- `utils/chat.py`: the text-only guard and the refusal retry now call `describe_images`. Both are async now. With perception disabled, the behaviour is the earlier placeholder.
+- Settings in `env.py` (`PERCEPTION_*`), documented in `.env.example`. `REPO_MAP.md` lists the module.
+- Verified by: `test/test_vision_capability.py` (31 tests, including the new helpers), `test/test_tool_auto_mode.py` (7) and `test/test_openrouter_credentials.py` (13), all passing. A scratch smoke test with a fake HTTP session covered dedupe, cache reuse across requests, the budget, provider failure, a non-OpenRouter connection, disabled mode, the text-only path and the refusal retry. Ruff is clean on the new module, and `chat.py` and `env.py` add no findings against HEAD.
+- Loose ends:
+  - Not run against the live OpenRouter API (no key in this session). The model id, OCR quality and cost per image are unverified.
+  - Descriptions are made at send time, so the first send with a new image waits for the call. Attach-time precomputation needs a frontend change and is not done.
+  - No UI badge says which images were described. The model is told through the tags.
+  - The bridge model's own moderation applies. A refused image falls back to the omission note.
+  - Cached OCR text sits on the server disk under `DATA_DIR/perception`.
+  - Concurrent requests for the same new image can each make a call. There is no negative cache.
+  - This work was ported from a second checkout (OneDrive, base `658e027`) into this one, which is `main` at `511b5a3`. The OneDrive checkout was deleted after the port was verified. Nothing is committed yet.
+
+## 2026-12-02 — Image refusal fallback: retry without images, remember for 6 h
+
+- A provider refusal of image input ("No endpoints found that support image input") is now recognised on the OpenAI-compatible send path. `_send_openai_chat` in `backend/qwythos/utils/chat.py` retries once with the image parts replaced by notes, and marks the model as text-only for `IMAGE_REFUSAL_TTL_SECONDS` (6 h) in `backend/qwythos/utils/models.py`. While marked, the dispatch guard drops images before the first call.
+- A refusal on a request that carries no images is returned unchanged; there is no retry.
+- Verified by: `python test/test_vision_capability.py` (23 tests, including refusal detection and TTL expiry), `python test/test_tool_auto_mode.py` (7) and `python test/test_openrouter_credentials.py` (13), all passing; a scratch smoke test that drives `generate_chat_completion` against a fake provider which refuses images (retry, memory, no retry without images, expiry); ruff shows no new findings against HEAD.
+- Loose ends:
+  - The memory lives in one process. With several workers each learns separately, and a restart forgets it.
+  - The user is not told that images were left out of a retried turn; only the model is told, through the note. A visible badge belongs to the perception and rehydration work.
+  - Only error responses are handled. A refusal that arrives inside an SSE stream after a 200 is not.
+
+## 2026-12-02 — Vision gate: text-only models no longer receive image parts
+
+- Symptom: an image attached to a chat with Venice: Uncensored went to OpenRouter, which refused the whole request with "No endpoints found that support image input". OpenRouter lists this model as `cognitivecomputations/dolphin-mistral-24b-venice-edition` with input modalities `["text"]` (live catalog, checked 2026-12-02). The `venice-uncensored` seed with `vision: False` never matched that ID, and nothing read `architecture.input_modalities`.
+- `backend/qwythos/utils/models.py`: new `get_declared_input_modalities`, `model_supports_vision` and `apply_input_modality_capabilities`. `get_all_models` now sets `info.meta.capabilities.vision` to false when the provider declares no `image` input; custom models inherit their base model's declaration. A saved or default `vision: true` cannot override a text-only declaration; an explicit `vision: false` is kept.
+- `backend/qwythos/utils/chat.py` (`generate_chat_completion`, before dispatch): for a model with vision off, image parts are removed from `messages` and each affected message gets a short text note in their place (`strip_image_parts` in `backend/qwythos/utils/misc.py`). The main chat route reaches this function through `process_chat_payload`, which covers saved chats, API, channels and automations. Tasks, council and tool follow-ups import it directly.
+- `backend/qwythos/config.py`: the seed also has an entry under the OpenRouter ID carrying only `vision: False`, as a fallback for models listed without modality data. The rest of the seed stays keyed to `venice-uncensored`.
+- Frontend unchanged: `MessageInput` already refuses image attachments when no selected model has vision, and `Chat.svelte` already warns when a chat's history holds images for a non-vision model. Both read the flag the backend now sets.
+- Verified by: `python test/test_vision_capability.py` (19 tests), `python test/test_tool_auto_mode.py` (7) and `python test/test_openrouter_credentials.py` (13), all passing; `py_compile` on the changed files.
+- Loose ends:
+  - A text-only declaration from OpenRouter now blocks images for that model, and an admin cannot re-enable vision for it. A saved `true` cannot be told apart from the editor's default, so a wrong listing needs an explicit per-model override.
+  - The model editor's Vision toggle can still show on for such a model; the backend ignores it.
+  - Direct (client-side) connections are not covered. The guard inspects `messages` only, not Responses-API `input`/`output` items.
+  - Not run against the live OpenRouter API with a key, or in a running app.
+  - The seed's 33K context window still differs from OpenRouter's listed 128K.
+
 ## 2026-11-30 - Model Observatory: finished and verified the six-view UI (Claude Code)
 - Picked up after Codex hit its usage limit. Backend (`/runs`, `/memory`, `/rag`, `/consensus`, `/security`) and the six tabs were already committed (`c5c8d1d`); the page, graph and inspector had an unfinished, unverified restyle to match the PDF mockup (`dev/The_Observatory__*.pdf`). Kept that restyle.
 - Fixed a provenance regression in it: the restyle dropped the page-level caveat while the graph still draws an arrow from every node of one stage to every node of the next. Stages come from event *type*, not recorded parentage (with native tool calling a search happens inside the model turn). `ExecutionGraph.svelte` now shows, directly under the "Reconstructed from saved records" pill: arrows join stages and show grouping, not recorded execution order or parentage, and temporary chats are not included. It sits above the graph on purpose — below it, it was clipped at 1280×720.
