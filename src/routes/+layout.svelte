@@ -37,6 +37,13 @@
 		pyodideWorker,
 		desktopEvent
 	} from '$lib/stores';
+	import {
+		isGuest,
+		guestSession,
+		guestUsed,
+		guestLimit,
+		guestContactEmail
+	} from '$lib/stores/guest';
 	import { refreshChatList } from '$lib/stores/chatList';
 	import { startFrameGovernor } from '$lib/runtime/renderGovernor';
 	import { getFileContentById } from '$lib/apis/files';
@@ -180,6 +187,7 @@
 	};
 
 	const setupSocket = async (enableWebsocket) => {
+		const guestToken = localStorage.token ? null : (localStorage.guest_session ?? null);
 		const _socket = io(`${WEBUI_BASE_URL}` || undefined, {
 			reconnection: true,
 			reconnectionDelay: 1000,
@@ -187,7 +195,7 @@
 			randomizationFactor: 0.5,
 			path: '/ws/socket.io',
 			transports: enableWebsocket ? ['websocket'] : ['polling', 'websocket'],
-			auth: { token: localStorage.token }
+			auth: guestToken ? { guest_token: guestToken } : { token: localStorage.token }
 		});
 		await socket.set(_socket);
 
@@ -273,6 +281,9 @@
 			if (localStorage.getItem('token')) {
 				// Emit user-join event with auth token
 				_socket.emit('user-join', { auth: { token: localStorage.token } });
+			} else if (localStorage.getItem('guest_session')) {
+				// Guest session: the server joins a guest-only room.
+				_socket.emit('user-join', { auth: { guest_token: localStorage.guest_session } });
 			} else {
 				console.warn('No token found in localStorage, user-join event not emitted');
 			}
@@ -1253,6 +1264,29 @@
 				} else if (localStorage.token) {
 					localStorage.removeItem('token');
 					await user.set(null);
+				} else if (localStorage.guest_session) {
+					// Stateless guest: synthesize a non-DB session user so the app
+					// shell renders like the normal admin experience. The server
+					// remains the authority on the prompt allowance.
+					const limit = Number(localStorage.guest_limit ?? 3) || 3;
+					const used = Number(localStorage.guest_used ?? 0) || 0;
+					const contact = backendConfig?.features?.guest_contact_email ?? 'matuxynhoj@gmail.com';
+
+					isGuest.set(true);
+					guestSession.set(localStorage.guest_session);
+					guestLimit.set(limit);
+					guestUsed.set(used);
+					guestContactEmail.set(contact);
+					temporaryChatEnabled.set(true);
+
+					await user.set({
+						id: 'guest',
+						email: contact,
+						name: $i18n.t('Guest'),
+						role: 'guest',
+						profile_image_url: '/static/favicon.png',
+						permissions: {}
+					});
 				}
 			}
 		} else {

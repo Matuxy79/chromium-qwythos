@@ -522,6 +522,61 @@ def get_admin_user(user=Depends(get_current_user)):
     return user
 
 
+async def get_guest_user(request: Request):
+    """Resolve a stateless guest session from the request.
+
+    Guests are only valid where this dependency is used explicitly. A guest
+    is a synthetic, non-database ``UserModel`` whose ``role`` is ``guest`` —
+    it is never accepted by ``get_verified_user``.
+    """
+    from qwythos.utils.guest import build_guest_user, resolve_guest_session
+
+    session = resolve_guest_session(request)
+    if session is None:
+        # Unknown endpoint or missing/invalid token: stay "not authenticated".
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Not authenticated')
+
+    user = build_guest_user(session)
+    request.state.user = user
+    request.state.guest = True
+    request.state.guest_session = session
+    return user
+
+
+def has_presented_credentials(request: Request, auth_token) -> bool:
+    if auth_token is not None:
+        return True
+    if 'token' in request.cookies:
+        return True
+    state_token = getattr(request.state, 'token', None)
+    return bool(state_token)
+
+
+async def get_guest_or_verified_user(
+    request: Request,
+    response: Response,
+    background_tasks: BackgroundTasks,
+    auth_token: HTTPAuthorizationCredentials = Depends(bearer_security),
+):
+    """Return a verified user when a JWT/api-key is presented, else a guest.
+
+    The precedence is deliberate: a presented token must always be valid.
+    An invalid token never silently degrades into guest access.
+    """
+    if has_presented_credentials(request, auth_token):
+        user = await get_current_user(request, response, background_tasks, auth_token)
+        if user.role not in VERIFIED_USER_ROLES:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=ERROR_MESSAGES.ACCESS_PROHIBITED,
+            )
+        return user
+
+    return await get_guest_user(request)
+
+
+
+
 async def create_admin_user(email: str, password: str, name: str = 'Admin'):
     """
     Create an admin user from environment variables.

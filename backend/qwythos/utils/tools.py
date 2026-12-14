@@ -568,6 +568,10 @@ async def get_builtin_tools(
     features = features or {}
     model = model or {}
 
+    # Guests are tool-free by contract; never hand them a tool surface.
+    if (extra_params.get('__user__') or {}).get('role') == 'guest':
+        return tools_dict
+
     if not model_supports_native_tools(model):
         return tools_dict
 

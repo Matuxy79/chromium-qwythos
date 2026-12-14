@@ -39,6 +39,11 @@ from qwythos.tasks import create_task, stop_item_tasks
 from qwythos.utils.access_control import has_permission
 from qwythos.utils.auth import get_verified_user_by_token
 from qwythos.utils.chat_id import is_saved_chat_id
+from qwythos.utils.guest import (
+    build_guest_user,
+    extract_guest_token_from_auth,
+    verify_guest_session_token,
+)
 from qwythos.utils.json_codec import SOCKETIO_JSON
 from qwythos.utils.misc import get_output_text
 from qwythos.utils.redis import (
@@ -353,6 +358,7 @@ async def usage(sid, data):
 @sio.event
 async def connect(sid, environ, auth):
     user = None
+    guest_session = None
     if auth and 'token' in auth:
         scope = (environ or {}).get('asgi.scope') or {}
         fastapi_app = scope.get('app')
@@ -375,22 +381,19 @@ async def connect(sid, environ, auth):
             SESSION_POOL[sid] = socket_user
             await sio.save_session(sid, {'user': socket_user})
             await sio.enter_room(sid, f'user:{user.id}')
+            return
+
+    # Guests authenticate with a signed guest token instead of a JWT.
+    guest_token = extract_guest_token_from_auth(auth)
+    if guest_token:
+        guest_session = verify_guest_session_token(guest_token)
+        if guest_session:
+            await _join_guest_socket(sid, guest_session)
 
 
-@sio.on('user-join')
-async def user_join(sid, data):
-    auth = data.get('auth')
-    if not auth or 'token' not in auth:
-        return
-
-    environ = sio.get_environ(sid) or {}
-    scope = environ.get('asgi.scope') or {}
-    fastapi_app = scope.get('app')
-    redis = getattr(getattr(fastapi_app, 'state', None), 'redis', None) or REDIS
-    user = await get_verified_user_by_token(auth['token'], redis)
-    if not user:
-        return
-
+async def _join_guest_socket(sid, guest_session):
+    """Register a guest socket in its own room only — never user/channel rooms."""
+    user = build_guest_user(guest_session)
     socket_user = {
         **user.model_dump(
             exclude=[
@@ -403,19 +406,61 @@ async def user_join(sid, data):
         ),
         'last_seen_at': int(time.time()),
     }
-
     SESSION_POOL[sid] = socket_user
-    await sio.save_session(sid, {'user': socket_user})
-    await sio.enter_room(sid, f'user:{user.id}')
+    await sio.save_session(sid, {'user': socket_user, 'guest': True})
+    await sio.enter_room(sid, f'guest:{guest_session.session_id}')
+    return user
 
-    # Join all the channels only if user has channels permission
-    if user.role == 'admin' or await has_permission(user.id, 'features.channels'):
-        channels = await Channels.get_channels_by_user_id(user.id)
-        log.debug(f'{channels=}')
-        for channel in channels:
-            await sio.enter_room(sid, f'channel:{channel.id}')
 
-    return {'id': user.id, 'name': user.name}
+@sio.on('user-join')
+async def user_join(sid, data):
+    auth = data.get('auth')
+    if not auth:
+        return
+
+    if 'token' in auth:
+        environ = sio.get_environ(sid) or {}
+        scope = environ.get('asgi.scope') or {}
+        fastapi_app = scope.get('app')
+        redis = getattr(getattr(fastapi_app, 'state', None), 'redis', None) or REDIS
+        user = await get_verified_user_by_token(auth['token'], redis)
+        if not user:
+            return
+
+        socket_user = {
+            **user.model_dump(
+                exclude=[
+                    'profile_image_url',
+                    'profile_banner_image_url',
+                    'date_of_birth',
+                    'bio',
+                    'gender',
+                ]
+            ),
+            'last_seen_at': int(time.time()),
+        }
+
+        SESSION_POOL[sid] = socket_user
+        await sio.save_session(sid, {'user': socket_user})
+        await sio.enter_room(sid, f'user:{user.id}')
+
+        # Join all the channels only if user has channels permission
+        if user.role == 'admin' or await has_permission(user.id, 'features.channels'):
+            channels = await Channels.get_channels_by_user_id(user.id)
+            log.debug(f'{channels=}')
+            for channel in channels:
+                await sio.enter_room(sid, f'channel:{channel.id}')
+
+        return {'id': user.id, 'name': user.name}
+
+    # Guest handshake: join only the guest room.
+    guest_token = extract_guest_token_from_auth(auth)
+    if guest_token:
+        guest_session = verify_guest_session_token(guest_token)
+        if guest_session:
+            user = await _join_guest_socket(sid, guest_session)
+            return {'id': user.id, 'name': user.name, 'guest': True}
+
 
 
 @sio.on('heartbeat')

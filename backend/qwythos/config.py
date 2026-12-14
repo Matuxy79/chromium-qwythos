@@ -2433,6 +2433,35 @@ CONTEXT_COMPACTION_RETENTION_PERCENTAGE = min(
 
 CONTEXT_COMPACTION_PROMPT_TEMPLATE = os.getenv('CONTEXT_COMPACTION_PROMPT_TEMPLATE', '')
 
+####################################
+# GUEST MODE
+####################################
+# A guest is a stateless, non-DB session that can chat with the same
+# OpenRouter key the admin uses, but only for a handful of prompts.
+# Off by default; the owner flips it on when they are ready to share.
+
+ENABLE_GUEST = os.getenv('ENABLE_GUEST', 'False').lower() == 'true'
+
+# How many prompts a single browser fingerprint may send in the window.
+GUEST_PROMPT_LIMIT = max(1, int(os.getenv('GUEST_PROMPT_LIMIT', '3')))
+
+# Rolling window (seconds) for the prompt ledger. Default: one day.
+GUEST_WINDOW_SECONDS = max(60, int(os.getenv('GUEST_WINDOW_SECONDS', str(24 * 60 * 60))))
+
+# How long a minted guest session token stays valid (seconds).
+GUEST_TOKEN_LIFETIME_SECONDS = max(300, int(os.getenv('GUEST_TOKEN_LIFETIME_SECONDS', str(12 * 60 * 60))))
+
+# Where a guest is told to write when they run out of prompts.
+GUEST_CONTACT_EMAIL = os.getenv('GUEST_CONTACT_EMAIL', 'matuxynhoj@gmail.com')
+
+# Optional model allowlist (comma-separated ids). Empty = all OpenRouter models.
+GUEST_MODELS_ALLOWLIST = [
+    model_id.strip() for model_id in os.getenv('GUEST_MODELS_ALLOWLIST', '').split(',') if model_id.strip()
+]
+
+# Optional dedicated HMAC secret. Falls back to WEBUI_SECRET_KEY when unset.
+GUEST_SESSION_SECRET = os.getenv('GUEST_SESSION_SECRET', '')
+
 TITLE_GENERATION_PROMPT_TEMPLATE = os.getenv('TITLE_GENERATION_PROMPT_TEMPLATE', '')
 
 DEFAULT_TITLE_GENERATION_PROMPT_TEMPLATE = """### Task:
@@ -3349,6 +3378,11 @@ DEFAULT_CONFIG = {
     'ui.banners': WEBUI_BANNERS,
     'auth.admin.show': SHOW_ADMIN_DETAILS,
     'auth.admin.email': ADMIN_EMAIL,
+    'guest.enable': ENABLE_GUEST,
+    'guest.prompt_limit': GUEST_PROMPT_LIMIT,
+    'guest.window_seconds': GUEST_WINDOW_SECONDS,
+    'guest.contact_email': GUEST_CONTACT_EMAIL,
+    'guest.models_allowlist': GUEST_MODELS_ALLOWLIST,
     'task.model.default': TASK_MODEL,
     'task.model.external': TASK_MODEL_EXTERNAL,
     'chat.context_compaction.model': CONTEXT_COMPACTION_MODEL,

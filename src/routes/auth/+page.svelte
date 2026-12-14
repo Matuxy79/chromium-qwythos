@@ -16,6 +16,7 @@
 		userSignUp,
 		updateUserTimezone
 	} from '$lib/apis/auths';
+	import { createGuestSession } from '$lib/apis/guest';
 
 	import { WEBUI_BASE_URL } from '$lib/constants';
 	import { WEBUI_NAME, config, user, socket } from '$lib/stores';
@@ -148,6 +149,37 @@
 		});
 		await setSessionUser(sessionUser);
 	};
+
+	let guestSubmitting = false;
+
+	const guestSignInHandler = async () => {
+		if (guestSubmitting) {
+			return;
+		}
+		guestSubmitting = true;
+		try {
+			const session = await createGuestSession().catch((error) => {
+				const message =
+					typeof error === 'string' ? error : (error?.detail ?? 'Guest access is unavailable.');
+				toast.error(`${message}`);
+				return null;
+			});
+
+			if (!session?.token) {
+				return;
+			}
+
+			localStorage.setItem('guest_session', session.token);
+			localStorage.setItem('guest_limit', String(session.limit ?? 3));
+			localStorage.setItem('guest_used', String((session.limit ?? 3) - (session.remaining ?? 0)));
+			localStorage.removeItem('token');
+
+			await goto('/', { replaceState: true });
+		} finally {
+			guestSubmitting = false;
+		}
+	};
+
 
 	const submitHandler = async () => {
 		if (submitting) {
@@ -552,6 +584,29 @@
 													{/if}
 												</div>
 											</form>
+
+										{#if ($config?.features?.enable_guest ?? false) && ($config?.features.auth ?? true)}
+											<div class="chromium-auth__guest">
+												<span>{$i18n.t('Just exploring?')}</span>
+												<button
+													class="chromium-auth__text-button"
+													type="button"
+													disabled={guestSubmitting}
+													on:click={guestSignInHandler}
+												>
+													{guestSubmitting
+														? $i18n.t('Starting guest session…')
+														: $i18n.t('Continue as guest')}
+												</button>
+												{#if $config?.features?.guest_prompt_limit}
+													<span class="chromium-auth__guest-note">
+														{$i18n.t('{{count}} messages, then say hello to the keeper', {
+															count: $config.features.guest_prompt_limit
+														})}
+													</span>
+												{/if}
+											</div>
+										{/if}
 
 											{#if Object.keys($config?.oauth?.providers ?? {}).length > 0}
 												<div class="chromium-auth__divider">
@@ -1232,6 +1287,22 @@
 		color: var(--chromium-muted);
 		font-size: 0.84rem;
 		text-align: center;
+	}
+
+	.chromium-auth__guest {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.2rem;
+		margin-top: 1rem;
+		color: var(--chromium-muted);
+		font-size: 0.84rem;
+		text-align: center;
+	}
+
+	.chromium-auth__guest-note {
+		font-size: 0.74rem;
+		opacity: 0.75;
 	}
 
 	.chromium-auth__text-button {

@@ -157,6 +157,7 @@ from qwythos.routers import (
     folders,
     functions,
     groups,
+    guest,
     images,
     knowledge,
     memories,
@@ -217,10 +218,12 @@ from qwythos.utils.auth import (
     create_admin_user,
     decode_token,
     get_admin_user,
+    get_guest_or_verified_user,
     get_http_authorization_cred,
     get_license_data,
     get_verified_user,
 )
+from qwythos.utils.guest import is_guest_user
 from qwythos.utils.chat import (
     chat_completed as chat_completed_handler,
 )
@@ -913,6 +916,9 @@ app.include_router(configs.router, prefix='/api/v1/configs', tags=['configs'])
 app.include_router(auths.router, prefix='/api/v1/auths', tags=['auths'])
 app.include_router(users.router, prefix='/api/v1/users', tags=['users'])
 
+# Stateless guest browsing (mint a session, report the allowance).
+app.include_router(guest.router, prefix='/api/v1/guest', tags=['guest'])
+
 
 app.include_router(channels.router, prefix='/api/v1/channels', tags=['channels'])
 app.include_router(chats.router, prefix='/api/v1/chats', tags=['chats'])
@@ -954,7 +960,7 @@ if ENABLE_SCIM:
 
 @app.get('/api/models')
 @app.get('/api/v1/models')  # Experimental: Compatibility with OpenAI API
-async def get_models(request: Request, refresh: bool = False, user=Depends(get_verified_user)):
+async def get_models(request: Request, refresh: bool = False, user=Depends(get_guest_or_verified_user)):
     all_models = await get_all_models(request, refresh=refresh, user=user)
 
     # Filter out filter pipelines
@@ -968,7 +974,19 @@ async def get_models(request: Request, refresh: bool = False, user=Depends(get_v
 
     # Access-filter first so the per-model payload work below only runs for
     # models the caller can actually see.
-    models = await get_filtered_models(models, user)
+    if is_guest_user(user):
+        # Guests see only OpenRouter-served models, never the rest of the catalog.
+        from qwythos.utils.guest import filter_models_for_guest, get_openrouter_connection_index
+
+        try:
+            openrouter_idx = await get_openrouter_connection_index()
+            models = filter_models_for_guest(models, openrouter_idx)
+        except Exception as e:
+            log.warning(f'Guest model filtering degraded to empty list: {e}')
+            models = []
+    else:
+        models = await get_filtered_models(models, user)
+
 
     for model in models:
         # Remove profile image URL to reduce payload size
@@ -1170,10 +1188,56 @@ async def _set_direct_model(request: Request, model_item: dict, user) -> None:
 async def chat_completion(
     request: Request,
     form_data: dict,
-    user=Depends(get_verified_user),
+    user=Depends(get_guest_or_verified_user),
 ):
+    guest = is_guest_user(user)
+    guest_fingerprint = None
+    if guest:
+        # Guests are stateless and are gated before any provider key is used.
+        from qwythos.utils.guest import (
+            client_fingerprint,
+            get_guest_prompt_limiter,
+            is_guest_model_eligible,
+        )
+
+        guest_fingerprint = client_fingerprint(request)
+        limiter = get_guest_prompt_limiter()
+        if limiter.used(guest_fingerprint) >= limiter.limit:
+            from qwythos.config import GUEST_CONTACT_EMAIL, GUEST_PROMPT_LIMIT
+
+            return JSONResponse(
+                status_code=402,
+                content={
+                    'code': 'guest_limit',
+                    'detail': 'Guest prompt limit reached',
+                    'contact': GUEST_CONTACT_EMAIL,
+                    'limit': GUEST_PROMPT_LIMIT,
+                    'used': limiter.used(guest_fingerprint),
+                },
+            )
+
+        requested_id = form_data.get('model')
+        models_cache = request.app.state.MODELS or {}
+        if not models_cache or requested_id not in models_cache:
+            await get_all_models(request, user=user)
+            models_cache = request.app.state.MODELS or {}
+        requested_model = models_cache.get(requested_id)
+        if not await is_guest_model_eligible(requested_model):
+            return JSONResponse(
+                status_code=403,
+                content={'code': 'guest_model_forbidden', 'detail': 'Model not available to guests'},
+            )
+
+        # Force stateless, tool-free behaviour regardless of client input.
+        form_data['features'] = {}
+        form_data['tool_ids'] = None
+        form_data.pop('tool_servers', None)
+        form_data.pop('filter_ids', None)
+        request.state.guest = True
+
     if not request.app.state.MODELS:
         await get_all_models(request, user=user)
+
 
     model_id = form_data.get('model', None)
     model_item = form_data.pop('model_item', {})
@@ -1189,8 +1253,14 @@ async def chat_completion(
             model = request.app.state.MODELS[model_id]
             model_info = await Models.get_model_by_id(model_id)
 
-            # Check if user has access to the model
-            if not BYPASS_MODEL_ACCESS_CONTROL and (user.role != 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL):
+            # Check if user has access to the model. Guests were already
+            # restricted to OpenRouter-served models above, so skip the
+            # per-user grant checks (which assume a database-backed user).
+            if (
+                not guest
+                and not BYPASS_MODEL_ACCESS_CONTROL
+                and (user.role != 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL)
+            ):
                 if is_virtual_model(model):
                     # Config-driven models (arena, council) carry their access rules in meta.access_grants.
                     access_grants = (model.get('info') or {}).get('meta', {}).get('access_grants', [])
@@ -1341,7 +1411,7 @@ async def chat_completion(
         if is_new_chat and tasks and TASKS.TITLE_GENERATION in tasks:
             initial_title_generation = tasks.pop(TASKS.TITLE_GENERATION)
 
-        if metadata.get('chat_id') and user:
+        if metadata.get('chat_id') and user and not is_guest_user(user):
             chat_id = metadata['chat_id']
 
             # Gate channel: branch — caller needs write access on the channel
@@ -1825,13 +1895,22 @@ async def chat_completion(
             except Exception:
                 log.exception('Failed to process pending internal messages for chat %s', metadata.get('chat_id'))
 
+    # A guest send is recorded against the fingerprint ledger at dispatch time,
+    # so the allowance decrements even if the stream later fails.
+    if guest and guest_fingerprint:
+        try:
+            from qwythos.utils.guest import get_guest_prompt_limiter
+
+            get_guest_prompt_limiter().register(guest_fingerprint)
+        except Exception:
+            log.exception('Failed to record guest prompt allowance')
+
     # Fan out: one task per model
     if metadata.get('session_id') and metadata.get('chat_id'):
         task_ids = []
         subagent_results = []
         is_internal = getattr(request.state, 'internal', False) is True
         chat_id = metadata['chat_id']
-
         for idx, entry in enumerate(message_ids):
             target_model_id = entry['model_id']
             assistant_message_id = entry['message_id']
@@ -2300,6 +2379,10 @@ async def get_app_config(request: Request):
             'enable_signup': config.get('ui.enable_signup'),
             'enable_login_form': config.get('ui.enable_login_form'),
             'enable_websocket': ENABLE_WEBSOCKET_SUPPORT,
+            # Guest browsing is public: the sign-in page shows the entry point.
+            'enable_guest': config.get('guest.enable', False),
+            'guest_prompt_limit': config.get('guest.prompt_limit', 3),
+            'guest_contact_email': config.get('guest.contact_email'),
             # --- Authenticated: only consumed by logged-in frontend ---
             **(
                 {

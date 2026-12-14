@@ -291,11 +291,14 @@ export const chatCompletion = async (
 	const controller = new AbortController();
 	let error = null;
 
+	const guestToken = !token && typeof localStorage !== 'undefined' ? localStorage.guest_session : null;
+
 	const res = await fetch(`${url}/chat/completions`, {
 		signal: controller.signal,
 		method: 'POST',
 		headers: {
-			Authorization: `Bearer ${token}`,
+			...(token ? { Authorization: `Bearer ${token}` } : {}),
+			...(guestToken ? { 'X-Guest-Session': guestToken } : {}),
 			'Content-Type': 'application/json'
 		},
 		body: JSON.stringify(body)
@@ -319,21 +322,32 @@ export const generateOpenAIChatCompletion = async (
 ) => {
 	let error = null;
 
+	const guestToken = !token && typeof localStorage !== 'undefined' ? localStorage.guest_session : null;
+
 	const res = await fetch(`${url}/chat/completions`, {
 		method: 'POST',
 		headers: {
-			Authorization: `Bearer ${token}`,
+			...(token ? { Authorization: `Bearer ${token}` } : {}),
+			...(guestToken ? { 'X-Guest-Session': guestToken } : {}),
 			'Content-Type': 'application/json'
 		},
 		credentials: 'include',
 		body: JSON.stringify(body)
 	})
 		.then(async (res) => {
-			if (!res.ok) throw await res.json();
+			if (!res.ok) {
+				const err = await res.json();
+				err.__status = res.status;
+				throw err;
+			}
 			return res.json();
 		})
 		.catch((err) => {
 			error = err?.detail ?? err;
+			// Preserve the guest limit signal so the Chat UI can show the popup.
+			if (err?.code === 'guest_limit' || err?.__status === 402) {
+				error = { ...(typeof error === 'object' ? error : { detail: error }), code: 'guest_limit', __status: 402 };
+			}
 			return null;
 		});
 

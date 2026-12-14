@@ -51,6 +51,7 @@
 		showCouncil,
 		applyCouncilEvent
 	} from '$lib/stores';
+	import { isGuest, guestUsed, guestLimit } from '$lib/stores/guest';
 	import { refreshChatList, refreshFolderChatLists } from '$lib/stores/chatList';
 
 	import { WEBUI_API_BASE_URL, DEFAULT_ENABLED_CHAT_FEATURES } from '$lib/constants';
@@ -108,6 +109,7 @@
 	import Messages from '$lib/components/chat/Messages.svelte';
 	import Navbar from '$lib/components/chat/Navbar.svelte';
 	import ChatControls from './ChatControls.svelte';
+	import GuestLimitModal from './GuestLimitModal.svelte';
 	import EventConfirmDialog from '../common/ConfirmDialog.svelte';
 	import DeleteConfirmDialog from '../common/ConfirmDialog.svelte';
 	import WebSearchConfirmDialog from '../common/ConfirmDialog.svelte';
@@ -475,6 +477,7 @@
 	let params = {};
 	let chatVariables = {};
 	let showChatVariablesModal = false;
+	let showGuestLimitModal = false;
 	let loadedChatIdProp = '';
 	let currentDraftKey = '';
 
@@ -2584,6 +2587,14 @@
 	//////////////////////////
 
 	const submitPrompt = async (inputContent, inputFiles) => {
+		// Guests get a fixed number of prompts per browser session. Block the
+		// send client-side once the allowance is gone, and surface the contact
+		// popup so they know how to reach the owner for more.
+		if ($isGuest && ($guestUsed >= $guestLimit || (typeof localStorage !== 'undefined' && localStorage.getItem('guest_blocked') === '1'))) {
+			showGuestLimitModal = true;
+			return;
+		}
+
 		const _files = structuredClone(inputFiles);
 
 		chatFiles.push(
@@ -3021,6 +3032,22 @@
 						regenerationPrompt
 					}
 				);
+
+				// Guests spend one prompt per send. Mirror the server ledger locally
+				// and open the contact popup when the allowance is exhausted.
+				if ($isGuest) {
+					const nextUsed = $guestUsed + 1;
+					guestUsed.set(nextUsed);
+					try {
+						localStorage.setItem('guest_used', String(nextUsed));
+						if (nextUsed >= $guestLimit) {
+							localStorage.setItem('guest_blocked', '1');
+							showGuestLimitModal = true;
+						}
+					} catch (e) {
+						console.warn('Failed to persist guest prompt usage:', e);
+					}
+				}
 			} finally {
 				if (chatEventEmitter) clearInterval(chatEventEmitter);
 			}
@@ -3286,6 +3313,16 @@
 			`${WEBUI_BASE_URL}/api`
 		).catch(async (error) => {
 			console.log(error);
+
+			// Guest allowance exhausted server-side: open the contact popup and
+			// block further sends so the UI matches the server ledger.
+			if ($isGuest && (error?.code === 'guest_limit' || error?.__status === 402)) {
+				try {
+					localStorage.setItem('guest_blocked', '1');
+				} catch (e) {}
+				showGuestLimitModal = true;
+				return null;
+			}
 
 			let errorMessage = error;
 			if (error?.error?.message) {
@@ -4292,6 +4329,10 @@
 		</div>
 	{/if}
 </div>
+
+{#if $isGuest}
+	<GuestLimitModal bind:show={showGuestLimitModal} />
+{/if}
 
 <style>
 	::-webkit-scrollbar {

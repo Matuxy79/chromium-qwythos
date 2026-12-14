@@ -170,7 +170,10 @@
 		models.set(
 			await getModels(
 				localStorage.token,
-				$config?.features?.enable_direct_connections ? ($settings?.directConnections ?? null) : null
+				$config?.features?.enable_direct_connections ? ($settings?.directConnections ?? null) : null,
+				false,
+				false,
+				localStorage.token ? '' : (localStorage.guest_session ?? '')
 			)
 		);
 	};
@@ -298,11 +301,19 @@
 			await gotoAuth();
 			return;
 		}
-		if (!['user', 'admin'].includes($user?.role)) {
+		const isGuestRole = $user?.role === 'guest';
+		if (!['user', 'admin', 'guest'].includes($user?.role)) {
 			return;
 		}
 
 		clearChatInputStorage();
+
+		// Guests are stateless: load models with the guest token and skip
+		// per-user settings, tool servers, and banners (all 401 for guests).
+		if (isGuestRole) {
+			await setModels().catch((e) => console.error('Failed to load guest models:', e));
+			return;
+		}
 
 		// setModels() only reads $settings.directConnections when direct
 		// connections are enabled; otherwise it passes null and has no reason to

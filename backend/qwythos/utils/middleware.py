@@ -2663,7 +2663,10 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 
     supports_native_tools = model_supports_native_tools(model)
 
-    use_builtin_tools = supports_native_tools and (
+    # Guests never get tools: no web search, files, code interpreter, or MCP.
+    is_guest = getattr(user, 'role', None) == 'guest'
+
+    use_builtin_tools = (not is_guest) and supports_native_tools and (
         (chat and (chat.meta or {}).get('internal') is True and (chat.meta or {}).get('type') == 'note')
         or (
             bool(metadata.get('session_id'))
@@ -2671,6 +2674,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             and (model.get('info', {}).get('meta', {}).get('capabilities') or {}).get('builtin_tools', True)
         )
     )
+
 
     if skill_ids:
         from qwythos.models.skills import Skills as SkillsModel

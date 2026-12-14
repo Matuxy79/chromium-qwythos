@@ -23,7 +23,8 @@ export const getModels = async (
 	token: string = '',
 	connections: object | null = null,
 	base: boolean = false,
-	refresh: boolean = false
+	refresh: boolean = false,
+	guestToken: string = ''
 ) => {
 	const searchParams = new URLSearchParams();
 	if (refresh) {
@@ -38,7 +39,8 @@ export const getModels = async (
 			headers: {
 				Accept: 'application/json',
 				'Content-Type': 'application/json',
-				...(token && { authorization: `Bearer ${token}` })
+				...(token && { authorization: `Bearer ${token}` }),
+				...(!token && guestToken && { 'X-Guest-Session': guestToken })
 			}
 		}
 	)
