@@ -1,5 +1,29 @@
 # Agent activity log
 
+## 2026-12-14 (follow-up) — tablet folder-page clipping, keyboard chrome, touch 60fps (Claude Code)
+
+- **Folder page / empty chat cut off at the top** (user's Android tablet shot; the
+  iPhone shot had it too — no folder title above the composer): the pane in
+  `Chat.svelte` was `display:flex; align-items:center; overflow-y:auto`. Taller
+  content was centred, so half the overflow went above the scroll origin. Headless
+  Chrome at 937×540: old layout put the folder title 90px *above* the pane at
+  scrollTop 0; new layout (`flex-col` + Placeholder `m-auto`) puts it 96px below,
+  and short content centres identically to before (64px gaps both). Placeholder
+  padding is `py-8` on phones (`sm:py-24` + translate above).
+- **Keyboard:** `(app)` layout sets `html[data-keyboard=open]`; `app.css` hides the
+  release banner slot then (coarse pointer, ≤1023px).
+- **Touch smoothness:** sweep line now animates `transform` on a pseudo-element
+  (was `background-position` → main-thread repaint each frame); on
+  `(pointer: coarse)` the streaming/reasoning pulses (border-color + box-shadow,
+  full-message repaint per frame) are static; the constellation's no-blur /
+  still-behind-conversation rules apply to `(pointer: coarse)` too (tablet was
+  937px wide, outside the old ≤800px query); governor stops its rAF loop at
+  `static`. Removed redundant `includeAssets` (duplicate precache URLs).
+- **Verified by:** Svelte compile of every changed component; `npx vitest run`
+  29/29; headless-Chrome layout measurement above; `npx vite build`.
+- **Not verified:** frame rates on real devices. Nothing here guarantees 60fps on
+  every phone — the governor still drops to Lite/static when a device can't keep up.
+
 ## 2026-12-14 — Byte 13 mobile pass: standby flicker, keyboard pan, SW bloat (Claude Code)
 
 - **Standby flicker (root causes, from code):** (1) `renderGovernor.ts` recorded
@@ -21,7 +45,8 @@
   `app.css`: `overscroll-behavior: none` on html/body and
   `touch-action: manipulation` on controls, mobile media query only.
 - **Bloat:** PWA precache was `**/*.{js,css,html,ico,png,svg,woff2}` →
-  BUILD_NUMBERS. Now icons + manifest only; navigations NetworkFirst (3 s);
+  4,819 files / ~51 MB precached (`sw.js` 303 KB). Now 10 files / 1.7 MB
+  (`sw.js` 3 KB): icons + manifest only; navigations NetworkFirst (3 s);
   `/_app/immutable/` CacheFirst on use. The old `^\/static`/`^\/api\/config`
   RegExp routes never matched (Workbox tests the full URL) — rewritten as
   pathname matchers, config cache dropped.
@@ -36,8 +61,9 @@
   status chips as tabs. The Done/chevron bar is Safari's form accessory bar (not
   controllable from a page). `enterkeyhint="send"` would mislabel Return, which
   deliberately inserts a newline on touch devices.
-- **Verified by:** `npx vitest run` (BUILD_TESTS), new `renderGovernor.test.ts` and
-  `stores/chatList.test.ts`; `npx vite build`.
+- **Verified by:** `npx vitest run` (29/29), new `renderGovernor.test.ts` and
+  `stores/chatList.test.ts`; `npx vite build` (exit 0, 12 min); built `sw.js`
+  inspected: 15 manifest entries, 10 unique URLs, no revision conflicts.
 - **Loose ends:** not tested on a physical iPhone (Chromium can't reproduce iOS
   keyboard panning or standby). Existing installs drop the old precache when
   the new service worker activates (next visit after deploy).

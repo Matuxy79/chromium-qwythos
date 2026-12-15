@@ -533,7 +533,18 @@
 			opacity: 0.62;
 		}
 
-		/* Phones: SVG Gaussian-blur filters on animated paths are re-rasterised
+		.qwythos-stack__veil {
+			background: radial-gradient(
+				ellipse 68% 38% at 50% 48%,
+				var(--field-veil) 0%,
+				color-mix(in srgb, var(--field-veil) 72%, transparent) 58%,
+				transparent 100%
+			);
+		}
+	}
+
+	@media (max-width: 800px), (pointer: coarse) {
+		/* Phones and tablets: SVG Gaussian-blur filters on animated paths are re-rasterised
 		 * every frame, and the 52px-blurred aurora re-renders as it scales.
 		 * The glow is barely visible at this size; the battery cost is not. */
 		.stream__flow,
@@ -564,15 +575,6 @@
 
 		.qwythos-stack--conversation .stream__runner {
 			display: none;
-		}
-
-		.qwythos-stack__veil {
-			background: radial-gradient(
-				ellipse 68% 38% at 50% 48%,
-				var(--field-veil) 0%,
-				color-mix(in srgb, var(--field-veil) 72%, transparent) 58%,
-				transparent 100%
-			);
 		}
 	}
 

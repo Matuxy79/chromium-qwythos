@@ -171,6 +171,14 @@ defaults. Only "wyvern" hit in code: `src/routes/auth/+page.svelte`.
   list (`stores/chatList.ts`), sidebar folders (`Sidebar.svelte initFolders`)
   and folder page (`FolderPlaceholder.svelte`) keep what is on screen on a
   failed refresh — only an initial load seeds an empty list.
+- The same layout sets `html[data-keyboard='open']` (visible height ≥120px below
+  the tallest seen at this width, and an editable element focused); `app.css`
+  hides `.qwyth-banner-slot` then. Touch-only perf rules key off
+  `(pointer: coarse)` so tablets get them, not just ≤800px.
+- **Trap — centring scroll content:** never `align-items: center` on a scroll
+  container whose content can outgrow it; the overflow goes above the scroll
+  origin and is unreachable. The empty-chat / folder pane in `Chat.svelte`
+  centres with Placeholder's `m-auto` inside a `flex-col overflow-y-auto` box.
 
 ## Chat tool pipeline — web search, image generation, code (added 2026-11-30)
 

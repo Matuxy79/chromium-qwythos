@@ -144,7 +144,7 @@ export function startFrameGovernor(): StopFn {
 			return;
 		}
 		resetBaseline();
-		if (!rafId) rafId = requestAnimationFrame(onFrame);
+		if (!rafId && currentTier !== 'static') rafId = requestAnimationFrame(onFrame);
 	};
 	const onPageShow = (event: PageTransitionEvent) => {
 		if (event.persisted) resetBaseline();
@@ -202,6 +202,11 @@ export function startFrameGovernor(): StopFn {
 	};
 
 	function onFrame(now: number) {
+		if (currentTier === 'static') {
+			// Lowest tier and nothing promotes from it: stop waking every frame.
+			rafId = 0;
+			return;
+		}
 		rafId = requestAnimationFrame(onFrame);
 		if (document.hidden) {
 			lastFrame = now;

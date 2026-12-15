@@ -4047,7 +4047,7 @@
 						{/if}
 						{#if !embedded && $qwythThemeSettings.showReleaseBanner}
 							<div
-								class="relative z-10 shrink-0 w-full px-3.5 pt-2 {$mobile
+								class="qwyth-banner-slot relative z-10 shrink-0 w-full px-3.5 pt-2 {$mobile
 									? ''
 									: 'md:pt-12'} pb-1.5 {($settings?.widescreenMode ?? null)
 									? 'max-w-full'
@@ -4291,8 +4291,16 @@
 								</div>
 							</div>
 						{:else}
-							<div class="relative isolate flex flex-1 min-h-0 items-center overflow-y-auto scrollbar-hidden">
-								<div class="relative z-10 flex min-h-full w-full items-center">
+							<!-- Centred with auto margins (Placeholder's m-auto), not
+							     align-items: center. When the content is taller than
+							     the pane (a folder page with its chat list, a phone
+							     with the keyboard up) centring pushed the top above the
+							     scroll origin, out of reach: the folder title and the
+							     top of the composer were cut off under the banner.
+							     Auto margins centre when there is room and collapse to
+							     0 when there is not, so the top stays scrollable. -->
+							<div class="relative isolate flex flex-1 min-h-0 flex-col overflow-y-auto overscroll-contain scrollbar-hidden">
+								<div class="relative z-10 flex flex-1 w-full">
 									<Placeholder
 										{history}
 										bind:selectedModels

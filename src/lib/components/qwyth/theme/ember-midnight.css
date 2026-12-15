@@ -361,14 +361,27 @@
 	box-shadow: 0 0 6px rgb(154 52 0 / 12%);
 }
 
-/* Active sweep line along frame edges when streaming or executing */
+/* Active sweep line along frame edges when streaming or executing.
+ * The highlight is a pseudo-element moved with `transform`, which the GPU
+ * composites; animating `background-position` (as before) repainted the strip
+ * on the main thread every frame, right while tokens were streaming in. */
 .qwyth-surface__sweep {
 	position: absolute;
 	left: 16px;
 	right: 16px;
 	height: 2px;
 	z-index: 22;
+	overflow: hidden;
 	pointer-events: none;
+}
+
+.qwyth-surface__sweep::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 50%;
 	background: linear-gradient(
 		90deg,
 		transparent 0%,
@@ -377,8 +390,8 @@
 		rgb(255 101 0 / 0%) 82%,
 		transparent 100%
 	);
-	background-size: 200% 100%;
 	animation: qwyth-edge-sweep 2.1s linear infinite;
+	will-change: transform;
 }
 
 .qwyth-surface__sweep--top {
@@ -499,11 +512,11 @@ html:not(.dark) .qwyth-surface[data-variant='followup'] .qwyth-surface__veil {
 }
 
 @keyframes qwyth-edge-sweep {
-	0% {
-		background-position: 180% 0;
+	from {
+		transform: translateX(-100%);
 	}
-	100% {
-		background-position: -180% 0;
+	to {
+		transform: translateX(200%);
 	}
 }
 
@@ -527,9 +540,25 @@ html:not(.dark) .qwyth-surface[data-variant='followup'] .qwyth-surface__veil {
 	}
 }
 
+/* Touch devices (phones and tablets): the ember and reasoning pulses animate
+ * border-color and box-shadow, which repaints the whole message — often taller
+ * than the screen — every frame while it is also taking new tokens. Hold a
+ * static lit state instead; the composited sweep line still shows activity. */
+@media (pointer: coarse) {
+	.qwyth-surface[data-state='reasoning'],
+	.qwyth-surface[data-state='streaming'] {
+		animation: none;
+	}
+
+	.qwyth-surface[data-state='reasoning'] {
+		border-color: rgb(255 170 72 / 85%);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.qwyth-surface,
 	.qwyth-surface *,
+	.qwyth-surface *::after,
 	.qwyth-surface__sweep,
 	.qwyth-surface__nebula {
 		animation: none !important;

@@ -19,7 +19,6 @@ export default defineConfig({
 		VitePWA({
 			registerType: 'autoUpdate',
 			injectRegister: 'auto',
-			includeAssets: ['favicon.ico', 'favicon.png'],
 			manifest: {
 				name: 'Qwythos',
 				short_name: 'Qwythos',

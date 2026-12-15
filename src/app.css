@@ -148,6 +148,12 @@ html {
 		overscroll-behavior: none;
 	}
 
+	/* Keyboard up (set by the (app) layout from visualViewport): give the
+	 * banner's height back to the conversation and the composer. */
+	html[data-keyboard='open'] .qwyth-banner-slot {
+		display: none;
+	}
+
 	/* Rapid taps on controls (send, regenerate, copy) must not be read as a
 	 * double-tap zoom. Text and scroll areas keep their native gestures. */
 	button,

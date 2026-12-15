@@ -95,13 +95,35 @@
 		const viewport = window.visualViewport;
 		if (!viewport) return;
 		const mobileScreen = window.matchMedia('(max-width: 1023px) and (pointer: coarse)');
+		const root = document.documentElement;
 		let frame = 0;
+		// Tallest visible height seen at the current width: the keyboard-closed
+		// baseline. Resets on rotation (width change).
+		let baselineWidth = 0;
+		let baselineHeight = 0;
+		const isEditing = () => {
+			const el = document.activeElement as HTMLElement | null;
+			return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+		};
+		const setKeyboardOpen = (open: boolean) => {
+			if (open) root.dataset.keyboard = 'open';
+			else delete root.dataset.keyboard;
+		};
 		const updateViewport = () => {
 			frame = 0;
 			if (!mobileScreen.matches) {
 				mobileViewportHeight = null;
+				setKeyboardOpen(false);
 				return;
 			}
+			if (viewport.width !== baselineWidth) {
+				baselineWidth = viewport.width;
+				baselineHeight = 0;
+			}
+			baselineHeight = Math.max(baselineHeight, viewport.height);
+			// Lets CSS fold away chrome (the release banner) while typing: with the
+			// keyboard up a phone has ~40% of its height left for the conversation.
+			setKeyboardOpen(baselineHeight - viewport.height > 120 && isEditing());
 			if (Math.abs(viewport.scale - 1) >= 0.01) return;
 			// Round so sub-pixel jitter while the keyboard animates does not
 			// re-layout the whole shell on every event.
@@ -122,8 +144,12 @@
 		viewport.addEventListener('resize', scheduleUpdate);
 		viewport.addEventListener('scroll', scheduleUpdate);
 		mobileScreen.addEventListener('change', scheduleUpdate);
+		// Some keyboards dismiss without a viewport resize settling first.
+		document.addEventListener('focusout', scheduleUpdate);
 		return () => {
 			if (frame) cancelAnimationFrame(frame);
+			setKeyboardOpen(false);
+			document.removeEventListener('focusout', scheduleUpdate);
 			viewport.removeEventListener('resize', scheduleUpdate);
 			viewport.removeEventListener('scroll', scheduleUpdate);
 			mobileScreen.removeEventListener('change', scheduleUpdate);
