@@ -6,6 +6,7 @@
 	import { chatId, config, mobile, models, settings, showSidebar } from '$lib/stores';
 	import { WEBUI_BASE_URL } from '$lib/constants';
 	import { updateUserSettings } from '$lib/apis/users';
+	import { parseModelIdList, resolveModelIds } from '$lib/utils/defaultModels';
 	import PinnedModelItem from './PinnedModelItem.svelte';
 
 	export let selectedChatId = null;
@@ -64,11 +65,13 @@
 		pinnedModels = $settings?.pinnedModels ?? [];
 
 		if (pinnedModels.length === 0 && $config?.default_pinned_models) {
-			const defaultPinnedModels = ($config?.default_pinned_models).split(',').filter((id) => id);
-			pinnedModels = defaultPinnedModels.filter((id) => $models.find((model) => model.id === id));
+			const defaultPinnedModels = parseModelIdList($config?.default_pinned_models);
+			pinnedModels = resolveModelIds(defaultPinnedModels, $models);
 
 			settings.set({ ...$settings, pinnedModels });
-			await updateUserSettings(localStorage.token, { ui: $settings });
+			if (localStorage.token) {
+				await updateUserSettings(localStorage.token, { ui: $settings });
+			}
 		}
 
 		// Auto-unpin hidden or deleted models

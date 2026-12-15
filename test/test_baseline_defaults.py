@@ -9,7 +9,16 @@ from unittest.mock import patch
 
 source = Path(__file__).resolve().parents[1] / 'backend' / 'qwythos' / 'config.py'
 tree = ast.parse(source.read_text(encoding='utf-8'))
-function = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'sync_baseline_defaults')
+needed = (
+    '_is_legacy_venice_model_id',
+    '_is_legacy_venice_or_empty',
+    '_migrate_legacy_venice_user_and_folder_defaults',
+    'sync_baseline_defaults',
+)
+nodes = [
+    next(n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name)
+    for name in needed
+]
 SEED = 'bytedance-seed/seed-2-1-turbo'
 IMAGE = 'bytedance-seed/seedream-5-5'
 
@@ -49,13 +58,20 @@ class BaselineDefaultsTest(unittest.IsolatedAsyncioTestCase):
             'user.permissions': {'features': {'image_generation': False, 'web_search': False}},
         }
         self.config = MemoryConfig(self.values)
+        self.migrated_calls = []
+
+        async def fake_migrate(target_model, target_pinned):
+            self.migrated_calls.append((target_model, target_pinned))
+
         namespace = {
             'os': os, 'Config': self.config, 'DEFAULT_MODELS': SEED,
             'DEFAULT_PINNED_MODELS': SEED, 'IMAGE_GENERATION_ENGINE': 'openrouter',
             'IMAGE_GENERATION_MODEL': IMAGE, 'IMAGE_EDIT_ENGINE': 'openrouter',
             'IMAGE_EDIT_MODEL': IMAGE,
         }
-        exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), 'exec'), namespace)
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'), namespace)
+        namespace['_migrate_legacy_venice_user_and_folder_defaults'] = fake_migrate
+        self.namespace = namespace
         self.sync = namespace['sync_baseline_defaults']
 
     async def test_old_defaults_upgrade_and_keep_other_permissions(self):
@@ -150,6 +166,31 @@ class BaselineDefaultsTest(unittest.IsolatedAsyncioTestCase):
     def test_guest_app_config_receives_default_models_without_authenticated_tools(self):
         main_source = (source.parent / 'main.py').read_text(encoding='utf-8')
         self.assertIn("if user is None and config.get('guest.enable', ENABLE_GUEST)", main_source)
+
+    async def test_openrouter_venice_id_and_empty_defaults_upgrade_even_after_image_marker(self):
+        self.values.update({
+            'ui.seed_image_baseline_applied': True,
+            'ui.default_models': 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free',
+            'ui.default_pinned_models': '',
+        })
+        await self.sync()
+        self.assertEqual(self.values['ui.default_models'], SEED)
+        self.assertEqual(self.values['ui.default_pinned_models'], SEED)
+        self.assertEqual(self.migrated_calls, [(SEED, SEED)])
+        # Second startup does not re-run migration or override a later admin choice
+        self.values['ui.default_models'] = 'cognitivecomputations/dolphin-mistral-24b-venice-edition'
+        await self.sync()
+        self.assertEqual(self.values['ui.default_models'], 'cognitivecomputations/dolphin-mistral-24b-venice-edition')
+        self.assertEqual(len(self.migrated_calls), 1)
+
+    def test_legacy_venice_matcher(self):
+        is_venice = self.namespace['_is_legacy_venice_model_id']
+        self.assertTrue(is_venice('venice-uncensored'))
+        self.assertTrue(is_venice('cognitivecomputations/dolphin-mistral-24b-venice-edition'))
+        self.assertTrue(is_venice('cognitivecomputations/dolphin-mistral-24b-venice-edition:free'))
+        self.assertTrue(is_venice('openrouter.cognitivecomputations/dolphin-mistral-24b-venice-edition'))
+        self.assertFalse(is_venice('bytedance-seed/seed-2-1-turbo'))
+        self.assertFalse(is_venice('anthropic/claude-sonnet-4'))
 
 
 if __name__ == '__main__':

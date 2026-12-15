@@ -71,6 +71,11 @@
 	} from '$lib/utils';
 	import { AudioQueue } from '$lib/utils/audio';
 	import { createTemporaryChatId, isTemporaryChatId } from '$lib/utils/chatId';
+	import {
+		DEFAULT_SEED_MODEL_ID,
+		parseModelIdList,
+		resolveModelIds
+	} from '$lib/utils/defaultModels';
 	import { getOutputText } from './Messages/structuredOutput';
 
 	import {
@@ -190,20 +195,20 @@
 
 	const getAvailableModelIds = () =>
 		$models.filter((m) => !(m?.info?.meta?.hidden ?? false)).map((m) => m.id);
-	const getDefaultModelIds = () =>
-		$config?.default_models ? $config.default_models.split(',') : [];
+	const getDefaultModelIds = () => {
+		const configured = parseModelIdList($config?.default_models);
+		return configured.length > 0 ? configured : [DEFAULT_SEED_MODEL_ID];
+	};
 	const normalizeSelectedModels = (modelIds: string[] = []) => {
 		const availableModels = getAvailableModelIds();
 		const defaultModels = getDefaultModelIds();
-		let normalized = (modelIds ?? []).filter(
-			(modelId) => modelId && availableModels.includes(modelId)
-		);
+		let normalized = resolveModelIds(modelIds ?? [], $models);
 
 		if (normalized.length === 0 && $settings?.models?.length) {
-			normalized = $settings.models.filter((modelId) => availableModels.includes(modelId));
+			normalized = resolveModelIds($settings.models, $models);
 		}
 		if (normalized.length === 0 && defaultModels.length > 0) {
-			normalized = defaultModels.filter((modelId) => availableModels.includes(modelId));
+			normalized = resolveModelIds(defaultModels, $models);
 		}
 		if (normalized.length === 0) {
 			normalized = availableModels.length > 0 ? [availableModels[0]] : [''];
@@ -1441,10 +1446,13 @@
 
 		const selectedFolderSubscribe = selectedFolder.subscribe(async (folder) => {
 			await tick();
-			if (folder?.data?.model_ids && !equal(selectedModels, folder.data.model_ids)) {
-				selectedModels = folder.data.model_ids;
+			if (folder?.data?.model_ids) {
+				const resolvedFolderModels = resolveModelIds(folder.data.model_ids, $models);
+				if (resolvedFolderModels.length > 0 && !equal(selectedModels, resolvedFolderModels)) {
+					selectedModels = resolvedFolderModels;
 
-				console.log('Set selectedModels from folder data:', selectedModels);
+					console.log('Set selectedModels from folder data:', selectedModels);
+				}
 			}
 		});
 
@@ -1840,7 +1848,7 @@
 			.filter((m) => !(m?.info?.meta?.hidden ?? false))
 			.map((m) => m.id);
 
-		const defaultModels = $config?.default_models ? $config?.default_models.split(',') : [];
+		const defaultModels = getDefaultModelIds();
 
 		if ($page.url.searchParams.get('models') || $page.url.searchParams.get('model')) {
 			const urlModels = (
@@ -1878,23 +1886,16 @@
 				$models.map((m) => m.id).includes(modelId)
 			);
 		} else {
+			sessionStorage.removeItem('selectedModels');
 			if ($selectedFolder?.data?.model_ids) {
 				// Set from folder model IDs
-				selectedModels = $selectedFolder?.data?.model_ids;
-			} else {
-				if (sessionStorage.selectedModels) {
-					// Set from session storage (temporary selection)
-					selectedModels = JSON.parse(sessionStorage.selectedModels);
-					sessionStorage.removeItem('selectedModels');
-				} else {
-					if ($settings?.models) {
-						// Set from user settings
-						selectedModels = $settings?.models;
-					} else if (defaultModels && defaultModels.length > 0) {
-						// Set from default models
-						selectedModels = defaultModels;
-					}
-				}
+				selectedModels = resolveModelIds($selectedFolder?.data?.model_ids, $models);
+			} else if ($settings?.models) {
+				// Set from user settings
+				selectedModels = resolveModelIds($settings?.models, $models);
+			} else if (defaultModels && defaultModels.length > 0) {
+				// Set from default models
+				selectedModels = resolveModelIds(defaultModels, $models);
 			}
 
 			// Unavailable & hidden models filtering
@@ -1905,7 +1906,7 @@
 		if (selectedModels.length === 0 || (selectedModels.length === 1 && selectedModels[0] === '')) {
 			if (availableModels.length > 0) {
 				if (defaultModels && defaultModels.length > 0) {
-					selectedModels = defaultModels.filter((modelId) => availableModels.includes(modelId));
+					selectedModels = resolveModelIds(defaultModels, $models);
 				}
 
 				if (

@@ -125,6 +125,118 @@ async def sync_guest_config() -> None:
         await Config.upsert({'guest.enable': ENABLE_GUEST, 'guest.default_applied': True})
 
 
+def _is_legacy_venice_model_id(model_id: object) -> bool:
+    """True when a stored model ID refers to the legacy Venice Uncensored default."""
+    if not isinstance(model_id, str):
+        return False
+    normalized = model_id.strip().lower()
+    if not normalized:
+        return False
+    base = normalized.split(':', 1)[0]
+    return (
+        base == 'venice-uncensored'
+        or base.endswith('.venice-uncensored')
+        or base.endswith('/venice-uncensored')
+        or base == 'cognitivecomputations/dolphin-mistral-24b-venice-edition'
+        or base.endswith('/dolphin-mistral-24b-venice-edition')
+        or base.endswith('.cognitivecomputations/dolphin-mistral-24b-venice-edition')
+    )
+
+
+def _is_legacy_venice_or_empty(value: object) -> bool:
+    """True when a default-model setting is unset/empty or only lists legacy Venice IDs."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        items = [part.strip() for part in value.split(',') if part.strip()]
+    elif isinstance(value, (list, tuple)):
+        items = [str(part).strip() for part in value if isinstance(part, str) and part.strip()]
+    else:
+        return False
+    return not items or all(_is_legacy_venice_model_id(item) for item in items)
+
+
+async def _migrate_legacy_venice_user_and_folder_defaults(
+    target_model: str, target_pinned: str
+) -> None:
+    """One-time migration replacing legacy Venice defaults saved on users or folders."""
+    try:
+        from sqlalchemy import select
+        from qwythos.internal.db import get_async_db_context
+        from qwythos.models.folders import Folder
+        from qwythos.models.users import User
+    except Exception:
+        return
+
+    default_list = [m.strip() for m in target_model.split(',') if m.strip()]
+    pinned_list = [m.strip() for m in target_pinned.split(',') if m.strip()]
+    if not default_list:
+        return
+
+    try:
+        async with get_async_db_context() as session:
+            users_updated = 0
+            for user in (await session.execute(select(User))).scalars().all():
+                settings = user.settings if isinstance(user.settings, dict) else None
+                ui = settings.get('ui') if isinstance(settings, dict) else None
+                if not isinstance(ui, dict):
+                    continue
+                new_ui = dict(ui)
+                changed = False
+
+                saved_models = ui.get('models')
+                if isinstance(saved_models, list) and saved_models and all(
+                    _is_legacy_venice_model_id(mid) for mid in saved_models
+                ):
+                    new_ui['models'] = list(default_list)
+                    changed = True
+
+                saved_pinned = ui.get('pinnedModels')
+                if isinstance(saved_pinned, list) and saved_pinned and any(
+                    _is_legacy_venice_model_id(mid) for mid in saved_pinned
+                ):
+                    if all(_is_legacy_venice_model_id(mid) for mid in saved_pinned):
+                        new_ui['pinnedModels'] = list(pinned_list or default_list)
+                    else:
+                        replaced = []
+                        for mid in saved_pinned:
+                            if _is_legacy_venice_model_id(mid):
+                                for p in (pinned_list or default_list):
+                                    if p not in replaced:
+                                        replaced.append(p)
+                            elif mid not in replaced:
+                                replaced.append(mid)
+                        new_ui['pinnedModels'] = replaced
+                    changed = True
+
+                if changed:
+                    user.settings = {**settings, 'ui': new_ui}
+                    users_updated += 1
+
+            folders_updated = 0
+            for folder in (await session.execute(select(Folder))).scalars().all():
+                data = folder.data if isinstance(folder.data, dict) else None
+                if not isinstance(data, dict):
+                    continue
+                model_ids = data.get('model_ids')
+                if isinstance(model_ids, list) and model_ids and all(
+                    _is_legacy_venice_model_id(mid) for mid in model_ids
+                ):
+                    folder.data = {**data, 'model_ids': list(default_list)}
+                    folders_updated += 1
+
+            if users_updated or folders_updated:
+                await session.commit()
+                log.info(
+                    'Migrated legacy Venice defaults to %s for %d user(s) and %d folder(s).',
+                    target_model,
+                    users_updated,
+                    folders_updated,
+                )
+    except Exception as e:
+        log.warning('Failed migrating legacy Venice user/folder defaults: %s', e)
+
+
 async def sync_baseline_defaults() -> None:
     """Upgrade the old Venice and unconfigured image defaults once."""
     keys = (
@@ -158,60 +270,81 @@ async def sync_baseline_defaults() -> None:
             if values.get(config_key) != enabled:
                 updates[config_key] = enabled
 
-    if await Config.get('ui.seed_image_baseline_applied'):
-        if updates:
-            await Config.upsert(updates)
-        return
-    updates['ui.seed_image_baseline_applied'] = True
-    if os.getenv('DEFAULT_MODELS') is None and values.get('ui.default_models') == 'venice-uncensored':
-        updates['ui.default_models'] = DEFAULT_MODELS
-    if os.getenv('DEFAULT_PINNED_MODELS') is None and values.get('ui.default_pinned_models') == 'venice-uncensored':
-        updates['ui.default_pinned_models'] = DEFAULT_PINNED_MODELS
+    if not await Config.get('ui.seed_image_baseline_applied'):
+        updates['ui.seed_image_baseline_applied'] = True
+        if os.getenv('DEFAULT_MODELS') is None and _is_legacy_venice_or_empty(values.get('ui.default_models')):
+            updates['ui.default_models'] = DEFAULT_MODELS
+        if os.getenv('DEFAULT_PINNED_MODELS') is None and _is_legacy_venice_or_empty(
+            values.get('ui.default_pinned_models')
+        ):
+            updates['ui.default_pinned_models'] = DEFAULT_PINNED_MODELS
 
-    placeholder_openai_urls = (None, '', 'https://api.openai.com/v1')
-    image_env_keys = (
-        'ENABLE_IMAGE_GENERATION', 'IMAGE_GENERATION_ENGINE', 'IMAGE_GENERATION_MODEL',
-        'IMAGES_OPENAI_API_BASE_URL', 'IMAGES_OPENAI_API_KEY',
-    )
-    old_image_defaults = (
-        values.get('image_generation.enable') is False
-        and values.get('image_generation.engine') == 'openai'
-        and not values.get('image_generation.model')
-        and (values.get('image_generation.openai.api_base_url') or '').rstrip('/') in placeholder_openai_urls
-        and not values.get('image_generation.openai.api_key')
-    )
-    if old_image_defaults and all(os.getenv(key) is None for key in image_env_keys):
-        updates.update({
-            'image_generation.enable': True,
-            'image_generation.engine': IMAGE_GENERATION_ENGINE,
-            'image_generation.model': IMAGE_GENERATION_MODEL,
-        })
-        permissions = values.get('user.permissions')
-        if isinstance(permissions, dict) and os.getenv('USER_PERMISSIONS_FEATURES_IMAGE_GENERATION') is None:
-            features = permissions.get('features')
-            if isinstance(features, dict) and features.get('image_generation') is False:
-                updates['user.permissions'] = {
-                    **permissions, 'features': {**features, 'image_generation': True}
-                }
+        placeholder_openai_urls = (None, '', 'https://api.openai.com/v1')
+        image_env_keys = (
+            'ENABLE_IMAGE_GENERATION', 'IMAGE_GENERATION_ENGINE', 'IMAGE_GENERATION_MODEL',
+            'IMAGES_OPENAI_API_BASE_URL', 'IMAGES_OPENAI_API_KEY',
+        )
+        old_image_defaults = (
+            values.get('image_generation.enable') is False
+            and values.get('image_generation.engine') == 'openai'
+            and not values.get('image_generation.model')
+            and (values.get('image_generation.openai.api_base_url') or '').rstrip('/') in placeholder_openai_urls
+            and not values.get('image_generation.openai.api_key')
+        )
+        if old_image_defaults and all(os.getenv(key) is None for key in image_env_keys):
+            updates.update({
+                'image_generation.enable': True,
+                'image_generation.engine': IMAGE_GENERATION_ENGINE,
+                'image_generation.model': IMAGE_GENERATION_MODEL,
+            })
+            permissions = values.get('user.permissions')
+            if isinstance(permissions, dict) and os.getenv('USER_PERMISSIONS_FEATURES_IMAGE_GENERATION') is None:
+                features = permissions.get('features')
+                if isinstance(features, dict) and features.get('image_generation') is False:
+                    updates['user.permissions'] = {
+                        **permissions, 'features': {**features, 'image_generation': True}
+                    }
 
-    image_edit_env_keys = (
-        'ENABLE_IMAGE_EDIT', 'IMAGE_EDIT_ENGINE', 'IMAGE_EDIT_MODEL',
-        'IMAGES_EDIT_OPENAI_API_BASE_URL', 'IMAGES_EDIT_OPENAI_API_KEY',
-    )
-    old_image_edit_defaults = (
-        values.get('images.edit.enable') is False
-        and values.get('images.edit.engine') == 'openai'
-        and not values.get('images.edit.model')
-        and (values.get('images.edit.openai.api_base_url') or '').rstrip('/') in placeholder_openai_urls
-        and not values.get('images.edit.openai.api_key')
-    )
-    if old_image_edit_defaults and all(os.getenv(key) is None for key in image_edit_env_keys):
-        updates.update({
-            'images.edit.enable': True,
-            'images.edit.engine': IMAGE_EDIT_ENGINE,
-            'images.edit.model': IMAGE_EDIT_MODEL,
-        })
-    await Config.upsert(updates)
+        image_edit_env_keys = (
+            'ENABLE_IMAGE_EDIT', 'IMAGE_EDIT_ENGINE', 'IMAGE_EDIT_MODEL',
+            'IMAGES_EDIT_OPENAI_API_BASE_URL', 'IMAGES_EDIT_OPENAI_API_KEY',
+        )
+        old_image_edit_defaults = (
+            values.get('images.edit.enable') is False
+            and values.get('images.edit.engine') == 'openai'
+            and not values.get('images.edit.model')
+            and (values.get('images.edit.openai.api_base_url') or '').rstrip('/') in placeholder_openai_urls
+            and not values.get('images.edit.openai.api_key')
+        )
+        if old_image_edit_defaults and all(os.getenv(key) is None for key in image_edit_env_keys):
+            updates.update({
+                'images.edit.enable': True,
+                'images.edit.engine': IMAGE_EDIT_ENGINE,
+                'images.edit.model': IMAGE_EDIT_MODEL,
+            })
+
+    # One-time comprehensive upgrade from all legacy Venice Uncensored IDs
+    # (including OpenRouter's cognitivecomputations/dolphin-mistral-24b-venice-edition,
+    # per-user saved defaults, and folder model_ids) to ByteDance Seed 2.1 Turbo.
+    if not await Config.get('ui.seed_2_1_turbo_default_applied'):
+        updates['ui.seed_2_1_turbo_default_applied'] = True
+        if os.getenv('DEFAULT_MODELS') is None and _is_legacy_venice_or_empty(
+            updates.get('ui.default_models', values.get('ui.default_models'))
+        ):
+            updates['ui.default_models'] = DEFAULT_MODELS
+        if os.getenv('DEFAULT_PINNED_MODELS') is None and _is_legacy_venice_or_empty(
+            updates.get('ui.default_pinned_models', values.get('ui.default_pinned_models'))
+        ):
+            updates['ui.default_pinned_models'] = DEFAULT_PINNED_MODELS
+        target_default = updates.get('ui.default_models', values.get('ui.default_models')) or DEFAULT_MODELS
+        target_pinned = (
+            updates.get('ui.default_pinned_models', values.get('ui.default_pinned_models'))
+            or DEFAULT_PINNED_MODELS
+        )
+        await _migrate_legacy_venice_user_and_folder_defaults(target_default, target_pinned)
+
+    if updates:
+        await Config.upsert(updates)
 
 
 async def sync_env_to_config() -> None:
