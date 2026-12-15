@@ -677,7 +677,7 @@
 			{#if !compactPreview}
 				<Name>
 					<Tooltip content={model?.name ?? message.model} placement="top-start">
-						<span id="response-message-model-name" class="line-clamp-1 font-medium text-black dark:text-white">
+						<span id="response-message-model-name" class="line-clamp-1 font-medium qwyth-heading">
 							{model?.name ?? message.model}
 						</span>
 					</Tooltip>

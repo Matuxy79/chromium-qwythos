@@ -1,6 +1,6 @@
 # Repository Map — Qwythos (chromium-qwythos)
 
-_Last scan: 2026-11-30 · version 0.12.2 · Python 3.11–3.12 · Svelte 5 / SvelteKit 2_
+_Last scan: 2026-11-30 · version 0.13.0 ("QwythDream Byte 13") · Python 3.11–3.12 · Svelte 5 / SvelteKit 2_
 
 > 2026-11-30 refresh: removed entries for `rust-backend/`, `bench/` and the
 > `LICENSE_HISTORY` / `LICENSE_NOTICE` / `FORK_NOTICE.md` files (all deleted in
@@ -161,9 +161,13 @@ order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.md).
    `lib/constants.ts` `DEFAULT_ENABLED_CHAT_FEATURES` and the inline defaults in `Chat.svelte`
    (server feature flags and user permissions gate both switches; code interpreter also
    checks model capability and terminal exclusivity; web search works across models).
-   **Image generation has no default** and its switch only renders
-   when `enable_image_generation` is true (`MessageInput.svelte`). Chat images are stored as
-   `data:` URLs (`MessageInput.svelte` ~953).
+   Image generation is exposed independently of the selected chat model when its
+   service and permission are available. The image composer action requests an
+   explicit image; native tool-capable OpenRouter models can use its image server
+   tool in normal chat, with the configured image model. OpenRouter Responses image
+   items are saved as chat files and inline image data is replaced with file URLs.
+   Clear image requests on models without native tools use the direct route.
+   Uploaded chat images can be stored as `data:` URLs (`MessageInput.svelte` ~953).
 2. **`utils/middleware.py`** `process_chat_payload`: `use_builtin_tools` (~2646) =
    native-capable model AND UI request AND `function_calling != 'legacy'` AND
    `capabilities.builtin_tools` (default true). Then `get_builtin_tools(...)` (~2894)
@@ -181,22 +185,24 @@ order is in [`PLAN_auto_tools.md`](./PLAN_auto_tools.md).
    (takes `image_urls`), `execute_code`, knowledge/notes/memory/etc.
 5. **Backends**: web search → `retrieval/web/` (default engine `duckduckgo`, config
    `web.search.*`); images → `routers/images.py` (`image_generations`, `image_edits`;
-   engines openai/gemini/comfyui/automatic1111; **no OpenRouter engine**).
+   engines openrouter/openai/gemini/comfyui/automatic1111). The OpenRouter adapter uses
+   the configured OpenRouter key and the Images API for creation and reference edits.
 6. **Config switches** (`config.py`): `ENABLE_WEB_SEARCH` default **true** (1313);
-   `ENABLE_IMAGE_GENERATION` (1497) and `ENABLE_IMAGE_EDIT` (1671) default **false**,
-   image/edit model default empty. Model capability seeds: `DEFAULT_MODEL_METADATA`
+   `ENABLE_IMAGE_GENERATION` and `ENABLE_IMAGE_EDIT` default **true**, with OpenRouter
+   and Seedream 5.5 as the new-install defaults; stored settings still take precedence.
+   Model capability seeds: `DEFAULT_MODEL_METADATA`
    (~1882, Venice only), applied in `utils/models.py` (~347); stored DB values beat the seed.
 
 **Traps:** (a) the `openai` image engine posts to `/images/generations` and falls back to
-`dall-e-2` (and `/images/edits` with empty model) — there is no OpenRouter image engine, and
+`dall-e-2` (and `/images/edits` with empty model), and
 `"modalities": ["image", "text"]` is never sent for OpenRouter image-output chat models;
 (b) OpenRouter `architecture` (modalities) is dropped in `routers/openai.py` `/openrouter/models`,
 so vision / image-output capability is never derived; (c) editing `DEFAULT_MODEL_METADATA` does
 not change existing installs; (d) `AIOHTTP_CLIENT_ALLOW_REDIRECTS=False` (`env.py:664`),
 `USER_AGENT=''` (`env.py:669`), non-JS `SafeWebBaseLoader`, and DuckDuckGo rate-limiting break
-live web search retrieval for all models; (e) under default non-legacy `function_calling`,
-non-native models skip both `chat_image_generation_handler`/legacy `<code_interpreter>` AND
-builtin tool injection (`middleware.py:2577-2618, 2664-2673`); (f) `Artifacts.svelte` throws a
+live web search retrieval for all models; (e) non-native models still lack native builtin
+tool injection and the legacy `<code_interpreter>` path; image requests have a direct route;
+(f) `Artifacts.svelte` throws a
 cross-origin `SecurityError` in `iframeLoadHandler` when `iframeSandboxAllowSameOrigin` is false,
 double-wraps full HTML docs, drops SVGs when HTML/CSS/JS coexists, and never auto-opens on mobile
 or unsaved chats. See [`KNOWN_FAILURES.md`](./KNOWN_FAILURES.md).

@@ -83,6 +83,7 @@
 
 	import NotificationToast from '$lib/components/NotificationToast.svelte';
 	import GuestActivityToast from '$lib/components/common/GuestActivityToast.svelte';
+	import ReleaseIntro from '$lib/components/common/ReleaseIntro.svelte';
 	import AppSidebar from '$lib/components/app/AppSidebar.svelte';
 	import SyncStatsModal from '$lib/components/chat/Settings/SyncStatsModal.svelte';
 	import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
@@ -140,6 +141,17 @@
 
 	let showSyncStatsModal = false;
 	let syncStatsEventData = null;
+
+	let showReleaseIntro = false;
+
+	const dismissReleaseIntro = () => {
+		try {
+			localStorage.setItem('qwythos.intro.dismissed', get(config)?.version ?? '');
+		} catch (e) {
+			console.warn('Failed to persist intro dismissal:', e);
+		}
+		showReleaseIntro = false;
+	};
 
 	let heartbeatInterval = null;
 	let disconnectToastTimer = null;
@@ -1174,6 +1186,16 @@
 					clearInterval(tokenTimer);
 				}
 				tokenTimer = setInterval(checkTokenExpiry, 15000);
+
+				// QwythDream Byte 13 launch intro: once per version, for every
+				// signed-in role (admin, user, guest).
+				const cfg = get(config);
+				if (
+					cfg?.version &&
+					localStorage.getItem('qwythos.intro.dismissed') !== cfg.version
+				) {
+					showReleaseIntro = true;
+				}
 			} else {
 				$socket?.off('events', chatEventHandler);
 				$socket?.off('events:channel', channelEventHandler);
@@ -1410,6 +1432,10 @@
 
 {#if $config?.features.enable_community_sharing}
 	<SyncStatsModal bind:show={showSyncStatsModal} eventData={syncStatsEventData} />
+{/if}
+
+{#if showReleaseIntro}
+	<ReleaseIntro show version={$config?.version ?? ''} on:dismiss={dismissReleaseIntro} />
 {/if}
 
 <Toaster

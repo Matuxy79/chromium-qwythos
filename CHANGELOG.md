@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-14 — "QwythDream Byte 13"
+
+### Added
+
+- **Guest mode.** A stateless guest session from the sign-in page ("Continue as guest"): a fixed allowance of prompts (`GUEST_PROMPT_LIMIT`, default 3) per browser on the admin's OpenRouter key, with the full model selector, streaming chat, and no chat persistence. The ledger is server-side (keyed by a hash of IP + user-agent), tools are disabled, and signing out clears the guest envelope and cookie. Admins get a fun "A wild guest appears!" toast when a guest starts a session or sends a prompt.
+- **Image generation baseline.** Image generation is on by default for signed-in users (off for guests), routed through the new OpenRouter image engine using the already-configured OpenRouter key — see Admin → Images to pick the engine and model.
+- **QwythDream Byte 13 launch intro.** A colourful once-per-version intro after sign-in (all roles, guests included) showcasing the release.
+- **"Ember & Midnight" chat surfaces.** New design tokens (`src/app.css`) and a Layer-2 midnight-navy surface with a fiery orange frame for the chat composer and submitted prompts, a glowing orange send button, and solar-gold model headings — dark theme first, with a light-theme equivalent.
+
+### Changed
+
+- **Default model is now `bytedance-seed/seed-2-1-turbo`** (Seed 2.1 Turbo) for new chats, replacing Venice: Uncensored — a cost-efficient workhorse. Existing installations still on the old default are upgraded once on startup; explicit model choices are preserved.
+
 ## [0.12.2] - 2026-08-25
 
 ### Added

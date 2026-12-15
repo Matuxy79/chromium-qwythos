@@ -3062,9 +3062,8 @@
 				voice: $showCallOverlay,
 				image_generation:
 					$config?.features?.enable_image_generation &&
-					($user?.role === 'admin' || $user?.permissions?.features?.image_generation)
-						? imageGenerationEnabled
-						: false,
+					($user?.role === 'admin' || $user?.permissions?.features?.image_generation),
+				image_generation_requested: imageGenerationEnabled,
 				code_interpreter:
 					$config?.features?.enable_code_interpreter &&
 					($user?.role === 'admin' || $user?.permissions?.features?.code_interpreter)

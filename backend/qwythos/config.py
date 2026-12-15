@@ -53,6 +53,9 @@ async def seed_registered_defaults():
     # a stale `false` seeded by the earlier off-by-default build.
     await sync_guest_config()
 
+    # Upgrade the former built-in defaults without repeatedly overriding admin choices.
+    await sync_baseline_defaults()
+
     # Sync API keys from environment variables on every startup (for Railway/deployments)
     await sync_env_to_config()
 
@@ -120,6 +123,95 @@ async def sync_guest_config() -> None:
 
     if not await Config.get('guest.default_applied'):
         await Config.upsert({'guest.enable': ENABLE_GUEST, 'guest.default_applied': True})
+
+
+async def sync_baseline_defaults() -> None:
+    """Upgrade the old Venice and unconfigured image defaults once."""
+    keys = (
+        'ui.default_models', 'ui.default_pinned_models',
+        'image_generation.enable', 'image_generation.engine', 'image_generation.model',
+        'image_generation.openai.api_base_url', 'image_generation.openai.api_key',
+        'images.edit.enable', 'images.edit.engine', 'images.edit.model',
+        'images.edit.openai.api_base_url', 'images.edit.openai.api_key',
+        'user.permissions',
+    )
+    values = await Config.get_many(*keys)
+    updates = {}
+    for env_key, config_key in (
+        ('DEFAULT_MODELS', 'ui.default_models'),
+        ('DEFAULT_PINNED_MODELS', 'ui.default_pinned_models'),
+        ('IMAGE_GENERATION_ENGINE', 'image_generation.engine'),
+        ('IMAGE_GENERATION_MODEL', 'image_generation.model'),
+        ('IMAGE_EDIT_ENGINE', 'images.edit.engine'),
+        ('IMAGE_EDIT_MODEL', 'images.edit.model'),
+    ):
+        raw = os.getenv(env_key)
+        if raw is not None and values.get(config_key) != raw:
+            updates[config_key] = raw
+    for env_key, config_key in (
+        ('ENABLE_IMAGE_GENERATION', 'image_generation.enable'),
+        ('ENABLE_IMAGE_EDIT', 'images.edit.enable'),
+    ):
+        raw_enabled = os.getenv(env_key)
+        if raw_enabled is not None:
+            enabled = raw_enabled.strip().lower() == 'true'
+            if values.get(config_key) != enabled:
+                updates[config_key] = enabled
+
+    if await Config.get('ui.seed_image_baseline_applied'):
+        if updates:
+            await Config.upsert(updates)
+        return
+    updates['ui.seed_image_baseline_applied'] = True
+    if os.getenv('DEFAULT_MODELS') is None and values.get('ui.default_models') == 'venice-uncensored':
+        updates['ui.default_models'] = DEFAULT_MODELS
+    if os.getenv('DEFAULT_PINNED_MODELS') is None and values.get('ui.default_pinned_models') == 'venice-uncensored':
+        updates['ui.default_pinned_models'] = DEFAULT_PINNED_MODELS
+
+    placeholder_openai_urls = (None, '', 'https://api.openai.com/v1')
+    image_env_keys = (
+        'ENABLE_IMAGE_GENERATION', 'IMAGE_GENERATION_ENGINE', 'IMAGE_GENERATION_MODEL',
+        'IMAGES_OPENAI_API_BASE_URL', 'IMAGES_OPENAI_API_KEY',
+    )
+    old_image_defaults = (
+        values.get('image_generation.enable') is False
+        and values.get('image_generation.engine') == 'openai'
+        and not values.get('image_generation.model')
+        and (values.get('image_generation.openai.api_base_url') or '').rstrip('/') in placeholder_openai_urls
+        and not values.get('image_generation.openai.api_key')
+    )
+    if old_image_defaults and all(os.getenv(key) is None for key in image_env_keys):
+        updates.update({
+            'image_generation.enable': True,
+            'image_generation.engine': IMAGE_GENERATION_ENGINE,
+            'image_generation.model': IMAGE_GENERATION_MODEL,
+        })
+        permissions = values.get('user.permissions')
+        if isinstance(permissions, dict) and os.getenv('USER_PERMISSIONS_FEATURES_IMAGE_GENERATION') is None:
+            features = permissions.get('features')
+            if isinstance(features, dict) and features.get('image_generation') is False:
+                updates['user.permissions'] = {
+                    **permissions, 'features': {**features, 'image_generation': True}
+                }
+
+    image_edit_env_keys = (
+        'ENABLE_IMAGE_EDIT', 'IMAGE_EDIT_ENGINE', 'IMAGE_EDIT_MODEL',
+        'IMAGES_EDIT_OPENAI_API_BASE_URL', 'IMAGES_EDIT_OPENAI_API_KEY',
+    )
+    old_image_edit_defaults = (
+        values.get('images.edit.enable') is False
+        and values.get('images.edit.engine') == 'openai'
+        and not values.get('images.edit.model')
+        and (values.get('images.edit.openai.api_base_url') or '').rstrip('/') in placeholder_openai_urls
+        and not values.get('images.edit.openai.api_key')
+    )
+    if old_image_edit_defaults and all(os.getenv(key) is None for key in image_edit_env_keys):
+        updates.update({
+            'images.edit.enable': True,
+            'images.edit.engine': IMAGE_EDIT_ENGINE,
+            'images.edit.model': IMAGE_EDIT_MODEL,
+        })
+    await Config.upsert(updates)
 
 
 async def sync_env_to_config() -> None:
@@ -1524,11 +1616,13 @@ LINKUP_SEARCH_PARAMS = linkup_search_params
 # Images
 ####################################
 
-ENABLE_IMAGE_GENERATION = os.getenv('ENABLE_IMAGE_GENERATION', '').lower() == 'true'
+ENABLE_IMAGE_GENERATION = os.getenv('ENABLE_IMAGE_GENERATION', 'true').lower() == 'true'
 
-IMAGE_GENERATION_ENGINE = os.getenv('IMAGE_GENERATION_ENGINE', 'openai')
+IMAGE_GENERATION_ENGINE = os.getenv('IMAGE_GENERATION_ENGINE', 'openrouter')
 
-IMAGE_GENERATION_MODEL = os.getenv('IMAGE_GENERATION_MODEL', '')
+IMAGE_GENERATION_MODEL = os.getenv(
+    'IMAGE_GENERATION_MODEL', 'bytedance-seed/seedream-5-5' if IMAGE_GENERATION_ENGINE == 'openrouter' else ''
+)
 
 # Regex pattern for models that support IMAGE_SIZE = "auto".
 IMAGE_AUTO_SIZE_MODELS_REGEX_PATTERN = os.getenv('IMAGE_AUTO_SIZE_MODELS_REGEX_PATTERN', '^gpt-image')
@@ -1698,11 +1792,13 @@ IMAGES_GEMINI_API_KEY = os.getenv('IMAGES_GEMINI_API_KEY', GEMINI_API_KEY)
 
 IMAGES_GEMINI_ENDPOINT_METHOD = os.getenv('IMAGES_GEMINI_ENDPOINT_METHOD', '')
 
-ENABLE_IMAGE_EDIT = os.getenv('ENABLE_IMAGE_EDIT', '').lower() == 'true'
+ENABLE_IMAGE_EDIT = os.getenv('ENABLE_IMAGE_EDIT', 'true').lower() == 'true'
 
-IMAGE_EDIT_ENGINE = os.getenv('IMAGE_EDIT_ENGINE', 'openai')
+IMAGE_EDIT_ENGINE = os.getenv('IMAGE_EDIT_ENGINE', 'openrouter')
 
-IMAGE_EDIT_MODEL = os.getenv('IMAGE_EDIT_MODEL', '')
+IMAGE_EDIT_MODEL = os.getenv(
+    'IMAGE_EDIT_MODEL', 'bytedance-seed/seedream-5-5' if IMAGE_EDIT_ENGINE == 'openrouter' else ''
+)
 
 IMAGE_EDIT_SIZE = os.getenv('IMAGE_EDIT_SIZE', '')
 
@@ -1847,13 +1943,11 @@ ENABLE_PASSWORD_AUTH = os.getenv('ENABLE_PASSWORD_AUTH', 'True').lower() == 'tru
 
 DEFAULT_LOCALE = os.getenv('DEFAULT_LOCALE', '')
 
-# Default model for new chats. Set to Venice Uncensored (uncensored instruct-tuned
-# LLM by dphn.ai / Venice.ai, based on Mistral-Small-24B-Instruct-2501).
-# Override with DEFAULT_MODELS env var (comma-separated for multiple models).
-DEFAULT_MODELS = os.getenv('DEFAULT_MODELS', 'venice-uncensored')
+# Default model for new chats; override with DEFAULT_MODELS (comma-separated).
+DEFAULT_MODELS = os.getenv('DEFAULT_MODELS', 'bytedance-seed/seed-2-1-turbo')
 
 # Pinned models shown prominently in the model selector.
-DEFAULT_PINNED_MODELS = os.getenv('DEFAULT_PINNED_MODELS', 'venice-uncensored')
+DEFAULT_PINNED_MODELS = os.getenv('DEFAULT_PINNED_MODELS', 'bytedance-seed/seed-2-1-turbo')
 
 try:
     default_prompt_suggestions = json.loads(os.getenv('DEFAULT_PROMPT_SUGGESTIONS', '[]'))

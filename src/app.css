@@ -15,6 +15,75 @@
 /* --app-text-scale is updated via the UI Scale slider (Interface.svelte) */
 :root {
 	--app-text-scale: 1;
+
+	/* QwythDream Byte 13 — "Ember & Midnight" design tokens.
+	 * Layer 0 stays the charcoal shell; Layer 2 surfaces (composer, prompt
+	 * bubbles) carry the midnight navy; ember orange is the active signal. */
+	--qwyth-abyss: #080d1d;
+	--qwyth-midnight: #0d132a;
+	--qwyth-dream: #17254b;
+	--qwyth-ember: #ff6500;
+	--qwyth-ember-hot: #ff7b1a;
+	--qwyth-response: #f59a36;
+	--qwyth-heading: #ffc16b;
+	--qwyth-copper: #9a3400;
+	--qwyth-muted: #b58b65;
+	--qwyth-placeholder: #8ea0bf;
+}
+
+/* Layer-2 midnight surface with an ember frame. Unlayered CSS on purpose:
+ * it must win over Tailwind's layered bg-/border- color utilities. */
+.qwyth-surface-2 {
+	background: linear-gradient(135deg, var(--qwyth-midnight), var(--qwyth-dream));
+	border-color: rgb(255 101 0 / 55%);
+	box-shadow:
+		0 0 10px rgb(255 101 0 / 14%),
+		inset 0 0 22px rgb(255 101 0 / 5%);
+}
+
+.qwyth-surface-2:focus-within {
+	border-color: var(--qwyth-heading);
+	box-shadow:
+		0 0 16px rgb(255 101 0 / 30%),
+		inset 0 0 22px rgb(255 101 0 / 7%);
+}
+
+/* Light theme keeps the identity without the heavy navy. */
+html:not(.dark) .qwyth-surface-2 {
+	background: linear-gradient(135deg, #eef2fb, #e2e9f7);
+	border-color: rgb(255 101 0 / 45%);
+	box-shadow: 0 0 10px rgb(255 101 0 / 10%);
+	color: inherit;
+}
+
+html:not(.dark) .qwyth-surface-2:focus-within {
+	border-color: var(--qwyth-ember-hot);
+	box-shadow: 0 0 14px rgb(255 101 0 / 22%);
+}
+
+.qwyth-heading {
+	color: var(--qwyth-heading);
+}
+
+.qwyth-muted {
+	color: var(--qwyth-muted);
+}
+
+/* Silver-blue placeholder inside midnight surfaces. */
+.qwyth-surface-2 ::placeholder {
+	color: var(--qwyth-placeholder);
+	opacity: 1;
+}
+
+html:not(.dark) .qwyth-surface-2 ::placeholder {
+	color: #7c8aa5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.qwyth-surface-2,
+	.qwyth-surface-2 * {
+		transition: none !important;
+	}
 }
 
 html {

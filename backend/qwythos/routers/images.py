@@ -45,12 +45,13 @@ from qwythos.utils.images.comfyui import (
 )
 from qwythos.utils.openrouter import (
     display_feature_credentials,
+    get_openrouter_runtime,
     get_resolved_openai_compatible,
     is_openrouter_configured,
     with_openrouter_headers,
 )
 from qwythos.utils.session_pool import get_session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 log = logging.getLogger(__name__)
@@ -238,7 +239,9 @@ async def set_image_model(request: Request, model: str):
 
 async def get_image_model(request):
     image_config = await get_image_config()
-    if image_config.IMAGE_GENERATION_ENGINE == 'openai':
+    if image_config.IMAGE_GENERATION_ENGINE == 'openrouter':
+        return image_config.IMAGE_GENERATION_MODEL
+    elif image_config.IMAGE_GENERATION_ENGINE == 'openai':
         return image_config.IMAGE_GENERATION_MODEL if image_config.IMAGE_GENERATION_MODEL else 'dall-e-2'
     elif image_config.IMAGE_GENERATION_ENGINE == 'gemini':
         return image_config.IMAGE_GENERATION_MODEL if image_config.IMAGE_GENERATION_MODEL else 'imagen-3.0-generate-002'
@@ -405,7 +408,23 @@ async def verify_url(request: Request, user=Depends(get_admin_user)):
 async def get_models(request: Request, user=Depends(get_verified_user)):
     image_config = await get_image_config()
     try:
-        if image_config.IMAGE_GENERATION_ENGINE == 'openai':
+        if image_config.IMAGE_GENERATION_ENGINE == 'openrouter':
+            base_url, api_key = await get_openrouter_runtime()
+            if not api_key:
+                return []
+            session = await get_session()
+            async with session.get(
+                url=f'{base_url}/images/models',
+                headers=with_openrouter_headers({'Authorization': f'Bearer {api_key}'}, base_url),
+                ssl=AIOHTTP_CLIENT_SESSION_SSL,
+            ) as response:
+                response.raise_for_status()
+                result = await response.json(content_type=None)
+            return [
+                {'id': model['id'], 'name': model.get('name') or model['id']}
+                for model in result.get('data', []) if isinstance(model, dict) and model.get('id')
+            ]
+        elif image_config.IMAGE_GENERATION_ENGINE == 'openai':
             return [
                 {'id': 'dall-e-2', 'name': 'DALL·E 2'},
                 {'id': 'dall-e-3', 'name': 'DALL·E 3'},
@@ -485,7 +504,7 @@ class CreateImageForm(BaseModel):
     model: str | None = None
     prompt: str
     size: str | None = None
-    n: int = 1
+    n: int = Field(default=1, ge=1, le=4)
     steps: int | None = None
     negative_prompt: str | None = None
 
@@ -593,6 +612,54 @@ async def upload_image(request, image_data, content_type, metadata, user, db=Non
     return file_item, url
 
 
+async def openrouter_image_request(request, prompt, model, metadata, user, references=None, n=1):
+    """Generate or edit through OpenRouter and persist the returned images."""
+    base_url, api_key = await get_openrouter_runtime()
+    if not api_key or not model:
+        raise HTTPException(status_code=503, detail='OpenRouter image model or API key is not configured')
+    data = {'model': model, 'prompt': prompt}
+    if n != 1:
+        data['n'] = n
+    if references:
+        data['input_references'] = [
+            {'type': 'image_url', 'image_url': {'url': reference}} for reference in references
+        ]
+    headers = with_openrouter_headers(
+        {'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'}, base_url
+    )
+    session = await get_session()
+    async with session.post(
+        url=f'{base_url}/images', json=data, headers=headers, ssl=AIOHTTP_CLIENT_SESSION_SSL,
+        timeout=aiohttp.ClientTimeout(total=180),
+    ) as response:
+        if response.status >= 400:
+            if response.status == 402:
+                raise HTTPException(status_code=402, detail='OpenRouter image generation needs more credits or a higher key limit.')
+            if response.status == 403:
+                raise HTTPException(status_code=403, detail='OpenRouter denied image generation. Check model access and API key permissions or limits.')
+            try:
+                error = (await response.json(content_type=None)).get('error', {})
+                detail = error.get('message', 'Image provider request failed') if isinstance(error, dict) else str(error)
+            except (ValueError, aiohttp.ContentTypeError):
+                detail = 'Image provider request failed'
+            raise HTTPException(status_code=502, detail=detail)
+        result = await response.json(content_type=None)
+    if not result.get('data'):
+        raise HTTPException(status_code=502, detail='Image provider returned no images')
+    images = []
+    for image in result['data']:
+        if image.get('b64_json'):
+            image_data = base64.b64decode(image['b64_json'], validate=True)
+            content_type = image.get('media_type') or 'image/png'
+        elif image.get('url'):
+            image_data, content_type = await get_image_data(image['url'])
+        else:
+            raise HTTPException(status_code=502, detail='Image provider returned an invalid image')
+        _, url = await upload_image(request, image_data, content_type, {'model': model, 'prompt': prompt, **metadata}, user)
+        images.append({'url': url})
+    return images
+
+
 @router.post('/generations')
 async def generate_images(request: Request, form_data: CreateImageForm, user=Depends(get_verified_user)):
     image_config = await get_image_config()
@@ -652,7 +719,9 @@ async def image_generations(
     model = await get_image_model(request)
 
     try:
-        if image_config.IMAGE_GENERATION_ENGINE == 'openai':
+        if image_config.IMAGE_GENERATION_ENGINE == 'openrouter':
+            return await openrouter_image_request(request, form_data.prompt, model, metadata, user, n=form_data.n)
+        elif image_config.IMAGE_GENERATION_ENGINE == 'openai':
             headers = with_openrouter_headers(
                 {
                     'Authorization': f'Bearer {image_config.IMAGES_OPENAI_API_KEY}',
@@ -873,6 +942,8 @@ async def image_generations(
                 )
                 images.append({'url': url})
             return images
+    except HTTPException:
+        raise
     except Exception as e:
         error = e
         if isinstance(e, aiohttp.ClientResponseError):
@@ -885,7 +956,7 @@ class EditImageForm(BaseModel):
     prompt: str
     model: str | None = None
     size: str | None = None
-    n: int | None = None
+    n: int | None = Field(default=None, ge=1, le=4)
     negative_prompt: str | None = None
     background: str | None = None
 
@@ -1005,7 +1076,12 @@ async def image_edits(
         )
 
     try:
-        if image_config.IMAGE_EDIT_ENGINE == 'openai':
+        if image_config.IMAGE_EDIT_ENGINE == 'openrouter':
+            references = [form_data.image] if isinstance(form_data.image, str) else form_data.image
+            return await openrouter_image_request(
+                request, form_data.prompt, model, metadata, user, references, n=form_data.n or 1
+            )
+        elif image_config.IMAGE_EDIT_ENGINE == 'openai':
             headers = with_openrouter_headers(
                 {
                     'Authorization': f'Bearer {image_config.IMAGES_EDIT_OPENAI_API_KEY}',
@@ -1227,6 +1303,8 @@ async def image_edits(
                 images.append({'url': url})
 
             return images
+    except HTTPException:
+        raise
     except Exception as e:
         error = e
         if isinstance(e, aiohttp.ClientResponseError):

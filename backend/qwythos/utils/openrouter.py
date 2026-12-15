@@ -142,6 +142,30 @@ def apply_openrouter_web_search_to_payload(
     return payload, True
 
 
+def apply_openrouter_image_generation_to_payload(payload: dict, *, model: str) -> tuple[dict, bool]:
+    """Replace the authorized Qwythos image tool with OpenRouter's server tool."""
+    tools = payload.get('tools')
+    if not isinstance(tools, list) or not model:
+        return payload, False
+    if any(isinstance(tool, dict) and tool.get('type') == 'openrouter:image_generation' for tool in tools):
+        return payload, False
+
+    def is_generate_image(tool):
+        return (
+            isinstance(tool, dict)
+            and tool.get('type') == 'function'
+            and isinstance(tool.get('function'), dict)
+            and tool['function'].get('name') == 'generate_image'
+        )
+
+    if not any(is_generate_image(tool) for tool in tools):
+        return payload, False
+    payload['tools'] = [tool for tool in tools if not is_generate_image(tool)] + [
+        {'type': 'openrouter:image_generation', 'parameters': {'model': model}}
+    ]
+    return payload, True
+
+
 def is_placeholder_openai_credentials(url: str | None, key: str | None) -> bool:
     """True when the pair is the inherited api.openai.com + empty-key default."""
     if (key or '').strip():

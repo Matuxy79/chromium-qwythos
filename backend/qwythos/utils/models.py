@@ -74,6 +74,35 @@ def model_supports_vision(model: dict | None) -> bool:
     return not (isinstance(capabilities, dict) and capabilities.get('vision') is False)
 
 
+def apply_output_modality_capabilities(models: list[dict]) -> None:
+    """Record native image output when the provider declares output modalities."""
+    by_id = {model.get('id'): model for model in models if isinstance(model, dict)}
+    for model in models:
+        if not isinstance(model, dict):
+            continue
+        info = model.get('info') or {}
+        base = by_id.get(info.get('base_model_id')) if isinstance(info, dict) else None
+        modalities = None
+        for candidate in (model, model.get('openai'), base, base.get('openai') if isinstance(base, dict) else None):
+            if isinstance(candidate, dict) and isinstance(candidate.get('architecture'), dict):
+                declared = candidate['architecture'].get('output_modalities')
+                if isinstance(declared, list) and declared:
+                    modalities = [str(modality).lower() for modality in declared]
+                    break
+        if modalities is None:
+            continue
+        if not isinstance(model.get('info'), dict):
+            model['info'] = {}
+        info = model['info']
+        if not isinstance(info.get('meta'), dict):
+            info['meta'] = {}
+        meta = info['meta']
+        if not isinstance(meta.get('capabilities'), dict):
+            meta['capabilities'] = {}
+        capabilities = meta['capabilities']
+        capabilities.setdefault('image_generation', 'image' in modalities)
+
+
 def apply_input_modality_capabilities(models: list[dict]) -> None:
     """Turn `vision` off for models whose provider declares no image input.
 
@@ -480,6 +509,7 @@ async def get_all_models(request, refresh: bool = False, user: UserModel = None)
 
     # Provider-declared input modalities decide `vision`, whatever a saved default says.
     apply_input_modality_capabilities(models)
+    apply_output_modality_capabilities(models)
 
     # Batch-fetch all function valves in one query to avoid N+1 DB hits
     # inside get_action_priority (previously called per action × per model).

@@ -2,6 +2,7 @@ import ast
 import asyncio
 import base64
 import copy
+import hashlib
 import inspect
 import json
 import logging
@@ -54,7 +55,9 @@ from qwythos.routers.images import (
     EditImageForm,
     image_edits,
     image_generations,
+    upload_image,
 )
+from qwythos.retrieval.web.utils import get_ssrf_safe_session, validate_url
 from qwythos.routers.pipelines import (
     get_sorted_filters,
     process_pipeline_inlet_filter,
@@ -1590,12 +1593,63 @@ async def get_image_urls(delta_images, request, metadata, user) -> list[str]:
         if not url:
             continue
 
-        if url.startswith('data:image/png;base64'):
+        if url.startswith('data:image/'):
             url = await get_image_url_from_base64(request, url, metadata, user)
+        elif url.startswith(('https://', 'http://')) and metadata.get('openrouter_image_generation_eligible'):
+            url = await save_openrouter_image_url(request, url, metadata, user)
 
-        image_urls.append(url)
+        if url:
+            image_urls.append(url)
 
     return image_urls
+
+
+async def materialize_openrouter_image_items(items, request, metadata, user, seen):
+    """Persist Responses API image tool results and replace inline bytes with URLs."""
+    new_urls = []
+    for item in items:
+        if not isinstance(item, dict) or item.get('type') != 'openrouter:image_generation':
+            continue
+        result = item.get('result') or item.get('imageUrl')
+        if not isinstance(result, str) or not result:
+            continue
+        key = item.get('id') or hashlib.sha256(result.encode()).hexdigest()
+        if key in seen:
+            url = seen[key]
+        elif result.startswith('data:image/'):
+            url = await get_image_url_from_base64(request, result, metadata, user)
+            if not url:
+                raise ValueError('Could not save the generated image')
+            seen[key] = url
+            new_urls.append(url)
+        elif result.startswith(('https://', 'http://')):
+            url = await save_openrouter_image_url(request, result, metadata, user)
+            seen[key] = url
+            new_urls.append(url)
+        else:
+            raise ValueError('Image provider returned an unsupported image URL')
+        item['result'] = url
+        if 'imageUrl' in item:
+            item['imageUrl'] = url
+    return new_urls
+
+
+async def save_openrouter_image_url(request, url, metadata, user):
+    """Copy a provider URL into local storage without forwarding credentials."""
+    await asyncio.to_thread(validate_url, url)
+    async with get_ssrf_safe_session() as session:
+        async with session.get(url, allow_redirects=False) as response:
+            response.raise_for_status()
+            content_type = response.headers.get('content-type', '').split(';', 1)[0].lower()
+            if not content_type.startswith('image/'):
+                raise ValueError('Image provider URL did not return an image')
+            image_data = bytearray()
+            async for chunk in response.content.iter_chunked(64 * 1024):
+                image_data.extend(chunk)
+                if len(image_data) > 32 * 1024 * 1024:
+                    raise ValueError('Image provider returned an image larger than 32 MiB')
+    _, file_url = await upload_image(request, bytes(image_data), content_type, metadata, user)
+    return file_url
 
 
 async def add_file_context(messages: list, chat_id: str, user) -> list:
@@ -1666,30 +1720,44 @@ async def chat_image_generation_handler(request: Request, form_data: dict, extra
         message_list = form_data.get('messages', [])
     else:
         chat = await Chats.get_chat_by_id_and_user_id(chat_id, user.id)
-        await __event_emitter__(
-            {
-                'type': 'status',
-                'data': {'description': 'Creating image', 'done': False},
-            }
-        )
-
         messages_map = chat.chat.get('history', {}).get('messages', {})
         message_id = chat.chat.get('history', {}).get('currentId')
         message_list = get_message_list(messages_map, message_id)
 
+    await __event_emitter__({'type': 'status', 'data': {'description': 'Creating image', 'done': False}})
     user_message = get_last_user_message(message_list)
 
     prompt = user_message
-    message_images = get_images_from_messages(message_list)
+    latest_user_message = next((message for message in reversed(message_list) if message.get('role') == 'user'), {})
+    attached_images = get_images_from_messages([latest_user_message])
+    input_images = [url for url in attached_images[0] if url] if attached_images else []
+    edit_requested = bool(
+        re.search(
+            r'\b(edit|modify|retouch|alter|change|replace|remove)\b|'
+            r'\b(this|that|its)\s+(image|picture|photo|background)\b',
+            prompt or '',
+            re.I,
+        )
+    )
+    if edit_requested and not input_images:
+        earlier_images = list(
+            dict.fromkeys(url for group in get_images_from_messages(message_list) for url in group if url)
+        )
+        if len(earlier_images) == 1:
+            input_images = earlier_images
+        else:
+            await __event_emitter__({'type': 'status', 'data': {'description': 'Select an image to edit', 'done': True}})
+            form_data['messages'] = add_or_update_system_message(
+                '<context>Ask the user to attach or select the image they want to edit.</context>', form_data['messages']
+            )
+            return form_data
 
-    # Limit to first 2 sets of images
-    # We may want to change this in the future to allow more images
-    input_images = []
-    for idx, images in enumerate(message_images):
-        if idx >= 2:
-            break
-        for image in images:
-            input_images.append(image)
+    if input_images and not await Config.get('images.edit.enable'):
+        await __event_emitter__({'type': 'status', 'data': {'description': 'Image editing is unavailable', 'done': True}})
+        form_data['messages'] = add_or_update_system_message(
+            '<context>Image editing is unavailable. Tell the user the image could not be edited.</context>', form_data['messages']
+        )
+        return form_data
 
     system_message_content = ''
 
@@ -2276,6 +2344,23 @@ async def connect_mcp_server(
     return client, tool_specs
 
 
+def is_explicit_image_intent(text):
+    """Recognize direct image requests for chat models that cannot call tools."""
+    if not isinstance(text, str):
+        return False
+    if re.match(r'^\s*(?:please\s+)?draw\s+(?:a\s+)?(?:conclusion|comparison|distinction|up)\b', text, re.I):
+        return False
+    return bool(
+        re.search(
+            r'^\s*(?:please\s+)?(?:draw|paint|illustrate)\b|'
+            r'^\s*(?:please\s+)?(?:create|generate|make|edit|modify)\b[^\n]{0,100}\b'
+            r'(?:image|picture|photo|illustration|artwork)\b',
+            text,
+            re.I,
+        )
+    )
+
+
 def resolve_chat_features(features, metadata, user, payload_tools):
     """Default web search on for chat sessions while honoring explicit choices."""
     features = dict(features or {})
@@ -2582,16 +2667,33 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         if 'memory' in features and features['memory'] and await Config.get('memories.system_context.enable'):
             form_data = await add_memory_context(request, form_data, user, model)
 
-        if 'image_generation' in features and features['image_generation']:
+        explicit_image_request = features.get('image_generation_requested') or (
+            'image_generation_requested' not in features
+            and metadata.get('params', {}).get('function_calling') == 'legacy'
+        )
+        if (
+            not explicit_image_request
+            and getattr(user, 'role', None) != 'guest'
+            and metadata.get('session_id')
+            and payload_tools is None
+            and not model_supports_native_tools(model)
+            and is_explicit_image_intent(get_last_user_message(form_data.get('messages', [])))
+        ):
+            explicit_image_request = True
+            features['image_generation_requested'] = True
+        if (
+            getattr(user, 'role', None) != 'guest'
+            and features.get('image_generation')
+            and explicit_image_request
+            and await Config.get('image_generation.enable')
+        ):
             # features is client-supplied; re-check the permission the direct /images routes enforce.
             if getattr(user, 'role', None) == 'admin' or await has_permission(
                 getattr(user, 'id', ''),
                 'features.image_generation',
                 await Config.get('user.permissions'),
             ):
-                # Skip forced image generation when native FC is enabled - model can use generate_image tool
-                if metadata.get('params', {}).get('function_calling') == 'legacy':
-                    form_data = await chat_image_generation_handler(request, form_data, extra_params, user)
+                form_data = await chat_image_generation_handler(request, form_data, extra_params, user)
 
         if 'code_interpreter' in features and features['code_interpreter']:
             engine = await Config.get('code_interpreter.engine', 'pyodide')
@@ -2757,6 +2859,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     # skip all server-side tool resolution and pass the caller's tools through
     # unchanged.  Sending `tools: []` explicitly opts out of builtin injection.
     native_web_search_available = False
+    metadata['openrouter_image_generation_eligible'] = False
     if payload_tools is None:
         # Server side tools
         tool_ids = metadata.get('tool_ids', None)
@@ -2943,6 +3046,8 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             for name, tool_dict in builtin_tools.items():
                 if name not in tools_dict:
                     tools_dict[name] = tool_dict
+                    if name == 'generate_image':
+                        metadata['openrouter_image_generation_eligible'] = True
 
         if tools_dict:
             # Always store resolved tools in metadata so downstream consumers
@@ -3763,9 +3868,17 @@ async def non_streaming_chat_response_handler(response, ctx):
             choices = response_data.get('choices', [])
             response_output = response_data.get('output')
             content = choices[0].get('message', {}).get('content') if choices else ''
+            images = choices[0].get('message', {}).get('images') if choices else None
+            image_urls = await get_image_urls(images, request, metadata, user) if images else []
+            if image_urls:
+                image_files = [{'type': 'image', 'url': url} for url in image_urls]
+                await event_emitter({'type': 'files', 'data': {'files': image_files}})
+                choices[0]['message']['images'] = [
+                    {'type': 'image_url', 'image_url': {'url': url}} for url in image_urls
+                ]
 
-            if choices and (content or response_output):
-                if content or response_output:
+            if choices and (content or response_output or image_urls):
+                if content or response_output or image_urls:
                     await event_emitter(
                         {
                             'type': 'chat:completion',
@@ -3931,6 +4044,8 @@ async def streaming_chat_response_handler(response, ctx):
         async def response_handler(response, events):
             filter_context = FilterContext()
             tag_scan_positions = {}
+            openrouter_image_items = {}
+            openrouter_image_files = []
 
             def tag_output_handler(content_type, tags, output):
                 """
@@ -4434,6 +4549,29 @@ async def streaming_chat_response_handler(response, ctx):
                                 elif data.get('type', '').startswith('response.'):
                                     response_event_type = data.get('type', '')
                                     response_event_is_delta = response_event_type.endswith('.delta')
+                                    image_items = []
+                                    if response_event_type in ('response.output_item.added', 'response.output_item.done'):
+                                        image_items = [data.get('item', {})]
+                                    elif response_event_type == 'response.completed':
+                                        image_items = data.get('response', {}).get('output', []) or []
+                                    image_urls = await materialize_openrouter_image_items(
+                                        image_items, request, metadata, user, openrouter_image_items
+                                    )
+                                    if image_urls:
+                                        image_files = [{'type': 'image', 'url': url} for url in image_urls]
+                                        if save_to_chat:
+                                            saved_files = await Chats.add_message_files_by_id_and_message_id(
+                                                metadata['chat_id'], metadata['message_id'], image_files
+                                            )
+                                            if saved_files is not None:
+                                                openrouter_image_files = saved_files
+                                            else:
+                                                openrouter_image_files.extend(image_files)
+                                        else:
+                                            openrouter_image_files.extend(image_files)
+                                        await event_emitter(
+                                            {'type': 'chat:message:files', 'data': {'files': openrouter_image_files}}
+                                        )
                                     output, response_metadata = handle_responses_streaming_event(data, output)
 
                                     if not response_event_is_delta:

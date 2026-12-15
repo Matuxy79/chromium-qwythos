@@ -2352,6 +2352,12 @@ async def get_app_config(request: Request):
         'code_execution.enable',
         'code_interpreter.enable',
         'image_generation.enable',
+        'image_generation.engine',
+        'image_generation.model',
+        'images.edit.enable',
+        'images.edit.engine',
+        'images.edit.model',
+        'openrouter.api_key',
         'task.autocomplete.enable',
         'ui.enable_community_sharing',
         'ui.enable_message_rating',
@@ -2433,7 +2439,14 @@ async def get_app_config(request: Request):
                     'web_search_confirmation_content': config.get('web.search.confirmation.content'),
                     'enable_code_execution': config.get('code_execution.enable'),
                     'enable_code_interpreter': config.get('code_interpreter.enable'),
-                    'enable_image_generation': config.get('image_generation.enable'),
+                    'enable_image_generation': bool(config.get('image_generation.enable')) and (
+                        config.get('image_generation.engine') != 'openrouter'
+                        or bool(config.get('openrouter.api_key') and config.get('image_generation.model'))
+                    ),
+                    'enable_image_edit': bool(config.get('images.edit.enable')) and (
+                        config.get('images.edit.engine') != 'openrouter'
+                        or bool(config.get('openrouter.api_key') and config.get('images.edit.model'))
+                    ),
                     'enable_autocomplete_generation': config.get('task.autocomplete.enable'),
                     'enable_community_sharing': config.get('ui.enable_community_sharing'),
                     'enable_message_rating': config.get('ui.enable_message_rating'),
@@ -2514,6 +2527,14 @@ async def get_app_config(request: Request):
             }
             if user is not None and (user.role in ['admin', 'user'])
             else {
+                **(
+                    {
+                        'default_models': config.get('ui.default_models'),
+                        'default_pinned_models': config.get('ui.default_pinned_models'),
+                    }
+                    if user is None and config.get('guest.enable', ENABLE_GUEST)
+                    else {}
+                ),
                 **(
                     {
                         'ui': {

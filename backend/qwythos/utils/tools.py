@@ -734,21 +734,20 @@ async def get_builtin_tools(
     ):
         builtin_functions.extend([search_web, fetch_url])
 
-    # Add image generation/edit tools if builtin category enabled,
-    # globally enabled, and allowed by model capability.
+    # Image generation is provided by the configured service, not the chat model.
     if (
         is_builtin_tool_enabled('image_generation')
         and config.get('image_generation.enable')
-        and get_model_capability('image_generation')
         and features.get('image_generation')
+        and not features.get('image_generation_requested')
         and await has_user_permission('image_generation')
     ):
         builtin_functions.append(generate_image)
     if (
         is_builtin_tool_enabled('image_generation')
         and config.get('images.edit.enable')
-        and get_model_capability('image_generation')
         and features.get('image_generation')
+        and not features.get('image_generation_requested')
         and await has_user_permission('image_generation')
     ):
         builtin_functions.append(edit_image)

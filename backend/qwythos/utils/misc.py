@@ -1191,7 +1191,20 @@ def stream_chunks_handler(stream: aiohttp.StreamReader):
 
     max_buffer_size = CHAT_STREAM_RESPONSE_CHUNK_MAX_BUFFER_SIZE
     if max_buffer_size is None or max_buffer_size <= 0:
-        return stream
+        async def yield_complete_lines():
+            # StreamReader's default line iterator rejects lines larger than its
+            # 128 KiB high-water mark; image responses can contain much larger
+            # base64 SSE events. Read network chunks and assemble lines ourselves.
+            buffer = bytearray()
+            async for chunk in stream.iter_any():
+                buffer.extend(chunk)
+                while (end := buffer.find(b'\n')) != -1:
+                    yield bytes(buffer[:end + 1])
+                    del buffer[:end + 1]
+            if buffer:
+                yield bytes(buffer)
+
+        return yield_complete_lines()
 
     async def yield_safe_stream_chunks():
         buffer = b''

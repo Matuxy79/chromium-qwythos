@@ -51,6 +51,7 @@ from qwythos.utils.misc import (
 )
 from qwythos.utils.openrouter import (
     OPENROUTER_DEFAULT_BASE_URL,
+    apply_openrouter_image_generation_to_payload,
     apply_openrouter_web_search_to_payload,
     ensure_openrouter_openai_connection,
     get_resolved_openai_compatible,
@@ -854,6 +855,7 @@ async def get_openrouter_model_catalog(request: Request, q: str = '', user=Depen
                 'context_length': model.get('context_length'),
                 'pricing': model.get('pricing') or {},
                 'supported_parameters': model.get('supported_parameters') or [],
+                'architecture': model.get('architecture') or {},
                 'top_provider': model.get('top_provider') or {},
                 'owned_by': model_id.split('/')[0] if '/' in model_id else 'openrouter',
             }
@@ -1285,11 +1287,16 @@ def convert_responses_result(response: dict) -> dict:
     output_items = response.get('output', [])
 
     content = ''
+    images = []
     for item in output_items:
         if item.get('type') == 'message':
             for part in item.get('content', []):
                 if part.get('type') == 'output_text':
                     content += part.get('text', '')
+        elif item.get('type') == 'openrouter:image_generation':
+            url = item.get('result') or item.get('imageUrl')
+            if url:
+                images.append({'type': 'image_url', 'image_url': {'url': url}})
 
     return {
         'id': response.get('id', ''),
@@ -1301,6 +1308,7 @@ def convert_responses_result(response: dict) -> dict:
                 'message': {
                     'role': 'assistant',
                     'content': content,
+                    **({'images': images} if images else {}),
                 },
                 'finish_reason': 'stop',
             }
@@ -1409,6 +1417,16 @@ async def generate_chat_completion(
                     'OpenRouter web search: swapped builtin search_web for the '
                     'openrouter:web_search server tool (model=%s)',
                     payload.get('model'),
+                )
+
+        # Only replace the builtin tool that Qwythos resolved for this chat.
+        # Client-provided tools, explicit image mode and non-OpenRouter image
+        # engines keep their existing behavior.
+        if (metadata or {}).get('openrouter_image_generation_eligible') is True:
+            image_values = await Config.get_many('image_generation.engine', 'image_generation.model')
+            if image_values.get('image_generation.engine') == 'openrouter':
+                payload, _ = apply_openrouter_image_generation_to_payload(
+                    payload, model=image_values.get('image_generation.model') or ''
                 )
 
     prefix_id = api_config.get('prefix_id', None)
