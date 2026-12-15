@@ -39,7 +39,7 @@ from qwythos.models.models import (
 )
 from qwythos.utils.access_control import filter_allowed_access_grants, has_permission
 from qwythos.utils.access_control.files import has_access_to_file
-from qwythos.utils.auth import get_admin_user, get_verified_user
+from qwythos.utils.auth import get_admin_user, get_guest_or_verified_user, get_verified_user
 from qwythos.utils.chat_variables import get_chat_variables_schema
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -570,7 +570,8 @@ async def get_model_by_id(id: str, user=Depends(get_verified_user), db: AsyncSes
 async def get_model_profile_image(
     request: Request,
     id: str,
-    user=Depends(get_verified_user),
+    # Guests may load model avatars for the models they can already see.
+    user=Depends(get_guest_or_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
     profile_image_url = None

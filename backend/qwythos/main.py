@@ -1235,6 +1235,12 @@ async def chat_completion(
         form_data.pop('tool_servers', None)
         form_data.pop('filter_ids', None)
         request.state.guest = True
+        # The guest eligibility check above already restricts requests to
+        # OpenRouter-served models. Downstream provider routing re-runs
+        # check_model_access() (which raises "Model not found" for any
+        # non-admin without DB grants), so bypass it for this request only —
+        # this flag is server-side state, never client-settable.
+        request.state.bypass_filter = True
 
     if not request.app.state.MODELS:
         await get_all_models(request, user=user)

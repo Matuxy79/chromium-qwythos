@@ -40,6 +40,7 @@ from qwythos.socket.main import disconnect_user_sessions
 from qwythos.utils.access_control import get_permissions, has_permission
 from qwythos.utils.auth import (
     get_admin_user,
+    get_guest_or_verified_user,
     get_password_hash,
     get_verified_user,
     validate_password,
@@ -803,7 +804,12 @@ async def get_user_oauth_sessions_by_id(
 
 
 @router.get('/{user_id}/profile/image')
-async def get_user_profile_image_by_id(user_id: str, user=Depends(get_verified_user)):
+async def get_user_profile_image_by_id(user_id: str, user=Depends(get_guest_or_verified_user)):
+    # Guests are synthetic ('guest' on the client, 'guest:<sid>' on the
+    # server) and have no DB row; serve the default avatar instead of a 400.
+    if user_id == 'guest' or user_id.startswith('guest:'):
+        return FileResponse(f'{STATIC_DIR}/user.png')
+
     user = await Users.get_user_by_id(user_id)
     if user:
         if user.profile_image_url:

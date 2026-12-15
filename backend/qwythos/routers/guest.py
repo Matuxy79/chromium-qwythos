@@ -12,9 +12,12 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from qwythos.env import WEBUI_AUTH_COOKIE_SAME_SITE, WEBUI_AUTH_COOKIE_SECURE
 from qwythos.models.users import UserModel
 from qwythos.utils.auth import get_guest_user
 from qwythos.utils.guest import (
+    GUEST_COOKIE,
     client_fingerprint,
     get_guest_prompt_limiter,
     sign_guest_session,
@@ -97,13 +100,34 @@ async def create_guest_session(request: Request):
         pass  # never block a guest session because the admin is offline
 
     response = {'token': token, 'limit': limit, 'remaining': remaining}
-    from fastapi.responses import JSONResponse
+    from qwythos.config import GUEST_TOKEN_LIFETIME_SECONDS
 
-    return JSONResponse(
+    # Avatar <img> requests are plain browser requests: no custom headers.
+    # Mint an httpOnly twin of the token so image endpoints (which resolve
+    # guests via header OR cookie) authenticate the same browser session.
+    json_response = JSONResponse(
         status_code=200,
         content=response,
         headers={'Cache-Control': 'no-store'},
     )
+    json_response.set_cookie(
+        key=GUEST_COOKIE,
+        value=token,
+        max_age=GUEST_TOKEN_LIFETIME_SECONDS,
+        httponly=True,
+        secure=WEBUI_AUTH_COOKIE_SECURE,
+        samesite=WEBUI_AUTH_COOKIE_SAME_SITE,
+        path='/',
+    )
+    return json_response
+
+
+@router.post('/signout')
+async def sign_out_guest_session():
+    """Clear the httpOnly guest cookie (localStorage is cleared client-side)."""
+    response = JSONResponse(status_code=200, content={'status': True})
+    response.delete_cookie(key=GUEST_COOKIE, path='/')
+    return response
 
 
 @router.get('/status')

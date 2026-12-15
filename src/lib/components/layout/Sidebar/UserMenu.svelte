@@ -607,6 +607,13 @@
 						resetGuest();
 						await user.set(null);
 						sessionStorage.clear();
+						// Clear the httpOnly guest cookie (avatars authenticate via it).
+						try {
+							await fetch(`${WEBUI_API_BASE_URL}/guest/signout`, {
+								method: 'POST',
+								credentials: 'include'
+							});
+						} catch (e) {}
 						location.href = '/auth';
 						return;
 					}
@@ -620,6 +627,9 @@
 					// Never let stale guest state shadow a real sign-in.
 					guestKeys.forEach((key) => localStorage.removeItem(key));
 					resetGuest();
+					fetch(`${WEBUI_API_BASE_URL}/guest/signout`, { method: 'POST', credentials: 'include' }).catch(
+						() => {}
+					);
 					location.href = res?.redirect_url ?? '/auth';
 				}}
 			>
