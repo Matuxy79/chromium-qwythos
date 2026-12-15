@@ -112,7 +112,12 @@ SvelteKit 2 + Svelte 5 + Vite 5 + TS + Tailwind 4. Build runs
 - `src/lib/apis/` — one directory per backend feature (~30), mirrors the router
   list above, plus `streaming/`.
 - `src/lib/components/` — `chat/` (the beast: MessageInput, Messages/, Settings/,
-  ModelSelector/), `admin/`, `workspace/`, `layout/`, `common/`, `icons/`, etc.
+  ModelSelector/), `qwyth/` (v0.13 QwythDream-Byte13 "Ember & Midnight" modular theme
+  subsystem: `theme/` tokens/CSS/store/provider, `surfaces/` 3-layer `QwythSurface`/
+  `QwythFrame`/`QwythBackdrop`/`QwythCorner`, `branding/` `QwythReleaseBanner`/
+  `QwythInsignia`/`CapabilityIndicator`, `conversation/` `QwythFollowUpCard`/
+  `QwythFooterDivider`, `runtime/` state observer & indicators; shared WebP artwork
+  in `static/themes/qwyth/`), `admin/`, `workspace/`, `layout/`, `common/`, `icons/`, etc.
 - `src/lib/stores/`, `src/lib/utils/`, `src/lib/i18n/` (60+ locales),
   `src/lib/pyodide/`, `src/lib/workers/`, `src/lib/runtime/`
   (frontend device-runtime governors; e.g. `renderGovernor.ts` adapts the
@@ -202,10 +207,9 @@ not change existing installs; (d) `AIOHTTP_CLIENT_ALLOW_REDIRECTS=False` (`env.p
 `USER_AGENT=''` (`env.py:669`), non-JS `SafeWebBaseLoader`, and DuckDuckGo rate-limiting break
 live web search retrieval for all models; (e) non-native models still lack native builtin
 tool injection and the legacy `<code_interpreter>` path; image requests have a direct route;
-(f) `Artifacts.svelte` throws a
-cross-origin `SecurityError` in `iframeLoadHandler` when `iframeSandboxAllowSameOrigin` is false,
-double-wraps full HTML docs, drops SVGs when HTML/CSS/JS coexists, and never auto-opens on mobile
-or unsaved chats. See [`KNOWN_FAILURES.md`](./KNOWN_FAILURES.md).
+(f) `Artifacts.svelte` guards opaque-origin `iframeLoadHandler` access and isolates
+artifact styling (`data-qwyth-isolated="true"`), though `Chat.svelte` still double-wraps
+some full HTML docs and drops SVGs when HTML/CSS/JS coexists. See [`KNOWN_FAILURES.md`](./KNOWN_FAILURES.md).
 
 ## desktop/ — Windows launcher
 

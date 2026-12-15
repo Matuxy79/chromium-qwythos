@@ -33,13 +33,19 @@ routed through a dedicated OpenRouter image engine that reuses the
 already-configured OpenRouter key. Engine and model are selectable under
 Admin → Images.
 
-### 4. Ember & Midnight conversation surfaces
-New design tokens in `src/app.css` (`--qwyth-midnight`, `--qwyth-dream`,
-`--qwyth-ember`, `--qwyth-heading`, …) drive a Layer-2 midnight-navy surface
-with a fiery orange frame on the chat composer and submitted user prompts, a
-glowing orange send button, and solar-gold model headings. The dark theme
-carries the full look; the light theme gets a tinted equivalent so nothing
-breaks.
+### 4. Ember & Midnight layered conversational architecture
+The full modular theme subsystem (`src/lib/components/qwyth/`) separates every conversational surface into three explicit layers:
+- **Layer 1 (`z-index: 30`):** Native selectable Markdown, KaTeX math, syntax-highlighted dark-abyss code blocks, citations, and interactive controls.
+- **Layer 2 (`z-index: 1–20`):** Shared cached WebP landscape backdrops (`static/themes/qwyth/midnight-mountains.webp` and `ember-horizon.webp`, ~12 KB each), subtle celestial orbits/star particles, readability contrast veils, and scalable 4-corner SVG ornaments + mid-edge diamond anchors (`QwythSurface`, `QwythFrame`, `QwythBackdrop`, `QwythCorner`).
+- **Layer 3 (`z-index: 0`):** The existing `QwythosStackBackground` cosmic field.
+
+Applied across:
+- **Assistant Response Canvas** (`ResponseMessage.svelte`): Illustrated midnight canvas, spiral `QwythInsignia`, Solar Gold headings, warm Response Orange prose (`#F59A36`, toggleable in General Settings), ornate golden-diamond `QwythFooterDivider`, and centered action toolbar.
+- **User Prompt Bubbles** (`UserMessage.svelte`): Right-aligned lighter navy `QwythSurface` with minimal burnt-copper corner framing.
+- **Prompt Composer** (`MessageInput.svelte`): Persistent command console with reactive focus/streaming/Imagen/Code-Exec illumination and fiery orange send button.
+- **QwythDream Release Banner** (`QwythReleaseBanner.svelte`): Volcanic-horizon header with `v0.13 Update` badge and live `Imagen` + `Code Exec` capability indicators driven by real runtime state (`runtime.store.ts`).
+- **Interactive Follow-Up Cards** (`FollowUps.svelte`, `QwythFollowUpCard.svelte`): Responsive 2-column desktop / 1-column mobile framed cards with contextual icons and right chevrons.
+- **Performance Profiles & Artifact Isolation:** Adaptive `Auto` / `Lite` / `Standard` / `Cinematic` profiles wired to `renderGovernor.ts` in Settings → General, plus opaque-origin `SecurityError` hardening and strict CSS isolation in `Artifacts.svelte`.
 
 ### 5. Launch intro
 A colourful once-per-version intro appears after sign-in (admins, users and

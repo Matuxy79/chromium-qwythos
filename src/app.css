@@ -1,6 +1,4 @@
 @reference "./tailwind.css";
-@import "./lib/components/qwyth/theme/tokens.css";
-@import "./lib/components/qwyth/theme/ember-midnight.css";
 
 @font-face {
 	font-family: 'Inter';
