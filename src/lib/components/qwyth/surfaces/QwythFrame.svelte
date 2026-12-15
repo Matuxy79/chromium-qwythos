@@ -29,7 +29,7 @@
 			height="16"
 			viewBox="0 0 10 16"
 			fill="none"
-			class="pointer-events-none absolute top-1/2 -left-[1px] -translate-y-1/2 opacity-85"
+			class="qwyth-side-anchor pointer-events-none absolute top-1/2 -left-[1px] -translate-y-1/2 opacity-85"
 		>
 			<path
 				d="M1 8 L5 3 L9 8 L5 13 Z"
@@ -45,7 +45,7 @@
 			height="16"
 			viewBox="0 0 10 16"
 			fill="none"
-			class="pointer-events-none absolute top-1/2 -right-[1px] -translate-y-1/2 opacity-85"
+			class="qwyth-side-anchor pointer-events-none absolute top-1/2 -right-[1px] -translate-y-1/2 opacity-85"
 		>
 			<path
 				d="M1 8 L5 3 L9 8 L5 13 Z"

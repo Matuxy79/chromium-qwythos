@@ -95,19 +95,38 @@
 		const viewport = window.visualViewport;
 		if (!viewport) return;
 		const mobileScreen = window.matchMedia('(max-width: 1023px) and (pointer: coarse)');
+		let frame = 0;
 		const updateViewport = () => {
+			frame = 0;
 			if (!mobileScreen.matches) {
 				mobileViewportHeight = null;
-			} else if (Math.abs(viewport.scale - 1) < 0.01) {
-				mobileViewportHeight = viewport.height;
+				return;
+			}
+			if (Math.abs(viewport.scale - 1) >= 0.01) return;
+			// Round so sub-pixel jitter while the keyboard animates does not
+			// re-layout the whole shell on every event.
+			const height = Math.round(viewport.height);
+			if (height !== mobileViewportHeight) mobileViewportHeight = height;
+			// On focus iOS pans the page up so the composer clears the keyboard,
+			// and that pan outlives the shell shrinking to the visible height —
+			// leaving the header and release banner stranded under the status
+			// bar. The shell already fits the visible area, so undo the pan.
+			if (window.scrollY !== 0 || viewport.offsetTop !== 0) {
+				window.scrollTo(0, 0);
 			}
 		};
+		const scheduleUpdate = () => {
+			if (!frame) frame = requestAnimationFrame(updateViewport);
+		};
 		updateViewport();
-		viewport.addEventListener('resize', updateViewport);
-		mobileScreen.addEventListener('change', updateViewport);
+		viewport.addEventListener('resize', scheduleUpdate);
+		viewport.addEventListener('scroll', scheduleUpdate);
+		mobileScreen.addEventListener('change', scheduleUpdate);
 		return () => {
-			viewport.removeEventListener('resize', updateViewport);
-			mobileScreen.removeEventListener('change', updateViewport);
+			if (frame) cancelAnimationFrame(frame);
+			viewport.removeEventListener('resize', scheduleUpdate);
+			viewport.removeEventListener('scroll', scheduleUpdate);
+			mobileScreen.removeEventListener('change', scheduleUpdate);
 		};
 	});
 

@@ -181,20 +181,34 @@
 			return;
 		}
 
-		const folderList = await getFolders(localStorage.token).catch((error) => {
-			return [];
-		});
-		_folders.set(folderList.sort((a, b) => b.updated_at - a.updated_at));
+		// Fetch both lists before touching the tree. The old version reset
+		// `folders` and then awaited the shared list, so every refresh (each
+		// socket reconnect, i.e. every wake from standby on a phone) painted the
+		// sidebar without shared folders for a beat — and a failed fetch emptied
+		// it entirely. Build the next tree off-screen and swap it in once.
+		const [folderList, sharedList] = await Promise.all([
+			getFolders(localStorage.token).catch(() => null),
+			getSharedFolders(localStorage.token).catch(() => null)
+		]);
 
-		folders = {};
+		if (folderList === null) {
+			// Transient failure: keep the tree that is already on screen.
+			return;
+		}
+
+		_folders.set(folderList.sort((a, b) => b.updated_at - a.updated_at));
+		if (sharedList !== null) {
+			sharedFolders = sharedList;
+		}
+
+		const next = {};
 
 		// First pass: Initialize all folder entries
 		for (const folder of folderList) {
-			// Ensure folder is added to folders with its data
-			folders[folder.id] = { ...(folders[folder.id] || {}), ...folder };
+			next[folder.id] = { ...(next[folder.id] || {}), ...folder };
 
 			if (newFolderId && folder.id === newFolderId) {
-				folders[folder.id].new = true;
+				next[folder.id].new = true;
 				newFolderId = null;
 			}
 		}
@@ -203,42 +217,37 @@
 		for (const folder of folderList) {
 			if (folder.parent_id) {
 				// Ensure the parent folder is initialized if it doesn't exist
-				if (!folders[folder.parent_id]) {
-					folders[folder.parent_id] = {}; // Create a placeholder if not already present
+				if (!next[folder.parent_id]) {
+					next[folder.parent_id] = {}; // Create a placeholder if not already present
 				}
 
-				// Initialize childrenIds array if it doesn't exist and add the current folder id
-				folders[folder.parent_id].childrenIds = folders[folder.parent_id].childrenIds
-					? [...folders[folder.parent_id].childrenIds, folder.id]
+				next[folder.parent_id].childrenIds = next[folder.parent_id].childrenIds
+					? [...next[folder.parent_id].childrenIds, folder.id]
 					: [folder.id];
 
 				// Sort the children by updated_at field
-				folders[folder.parent_id].childrenIds.sort((a, b) => {
-					return folders[b].updated_at - folders[a].updated_at;
+				next[folder.parent_id].childrenIds.sort((a, b) => {
+					return next[b].updated_at - next[a].updated_at;
 				});
 			}
 		}
 
 		// Merge shared folders into the same structure
-		try {
-			sharedFolders = await getSharedFolders(localStorage.token);
-		} catch (e) {
-			sharedFolders = [];
-		}
-
-		for (const sf of sharedFolders) {
-			if (folders[sf.id]) continue; // Already owned by user
-			folders[sf.id] = { ...sf, shared: true };
+		for (const sf of sharedFolders ?? []) {
+			if (next[sf.id]) continue; // Already owned by user
+			next[sf.id] = { ...sf, shared: true };
 		}
 
 		// Build parent-child relationships for shared folders
-		for (const sf of sharedFolders) {
-			if (folders[sf.id]?.shared && sf.parent_id && folders[sf.parent_id]) {
-				folders[sf.parent_id].childrenIds = folders[sf.parent_id].childrenIds
-					? [...new Set([...folders[sf.parent_id].childrenIds, sf.id])]
+		for (const sf of sharedFolders ?? []) {
+			if (next[sf.id]?.shared && sf.parent_id && next[sf.parent_id]) {
+				next[sf.parent_id].childrenIds = next[sf.parent_id].childrenIds
+					? [...new Set([...next[sf.parent_id].childrenIds, sf.id])]
 					: [sf.id];
 			}
 		}
+
+		folders = next;
 	};
 
 	const initSharedFolders = async () => {

@@ -16,10 +16,10 @@ import {
 } from './runtime/runtime.store';
 
 describe('QwythDream rendering profile resolution', () => {
-	it('maps renderGovernor tiers in auto mode', () => {
+	it('maps renderGovernor tiers in auto mode and never escalates to cinematic', () => {
 		expect(resolveQwythProfile('auto', 'static')).toBe('lite');
 		expect(resolveQwythProfile('auto', 'light')).toBe('standard');
-		expect(resolveQwythProfile('auto', 'full')).toBe('cinematic');
+		expect(resolveQwythProfile('auto', 'full')).toBe('standard');
 	});
 
 	it('respects explicit user profile overrides regardless of renderTier', () => {

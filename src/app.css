@@ -138,6 +138,25 @@ html {
 		-webkit-overflow-scrolling: touch;
 		overscroll-behavior-y: contain;
 	}
+
+	/* The app shell is sized to the visible viewport and never scrolls itself;
+	 * only inner panes do. Without this, a drag that starts on the header or
+	 * banner rubber-bands the whole document on iOS — the shell bounces and the
+	 * page background flashes behind it. */
+	html,
+	body {
+		overscroll-behavior: none;
+	}
+
+	/* Rapid taps on controls (send, regenerate, copy) must not be read as a
+	 * double-tap zoom. Text and scroll areas keep their native gestures. */
+	button,
+	a,
+	label,
+	summary,
+	[role='button'] {
+		touch-action: manipulation;
+	}
 }
 
 #sidebar-chat-item {

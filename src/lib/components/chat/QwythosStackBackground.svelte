@@ -533,6 +533,39 @@
 			opacity: 0.62;
 		}
 
+		/* Phones: SVG Gaussian-blur filters on animated paths are re-rasterised
+		 * every frame, and the 52px-blurred aurora re-renders as it scales.
+		 * The glow is barely visible at this size; the battery cost is not. */
+		.stream__flow,
+		.stream__source,
+		.stream__runner,
+		.hive__spark {
+			filter: none;
+		}
+
+		.qwythos-stack__aurora {
+			filter: blur(36px);
+			animation: none;
+		}
+
+		/* Behind a conversation the field sits under a veil and scrolling text;
+		 * hold it still so the compositor only has to move the messages. */
+		.qwythos-stack--conversation::before,
+		.qwythos-stack--conversation::after,
+		.qwythos-stack--conversation .orbit,
+		.qwythos-stack--conversation .stream__flow,
+		.qwythos-stack--conversation .source-field__column,
+		.qwythos-stack--conversation .source-field__ring,
+		.qwythos-stack--conversation .hive__glow,
+		.qwythos-stack--conversation .hive__ring,
+		.qwythos-stack--conversation .hive__spark {
+			animation: none;
+		}
+
+		.qwythos-stack--conversation .stream__runner {
+			display: none;
+		}
+
 		.qwythos-stack__veil {
 			background: radial-gradient(
 				ellipse 68% 38% at 50% 48%,

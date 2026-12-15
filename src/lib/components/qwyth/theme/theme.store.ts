@@ -39,8 +39,10 @@ export function resolveQwythProfile(
 	if (preference !== 'auto') {
 		return preference;
 	}
+	// Auto only ever steps *down*. Escalating to Cinematic on its own restyled
+	// every surface mid-session (glow, artwork opacity) — visible as a flash —
+	// and spent GPU on phones; Cinematic stays an explicit opt-in.
 	if (tier === 'static') return 'lite';
-	if (tier === 'full') return 'cinematic';
 	return 'standard';
 }
 

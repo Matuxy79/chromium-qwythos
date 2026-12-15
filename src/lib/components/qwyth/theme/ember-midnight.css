@@ -407,6 +407,24 @@
 	animation: none;
 }
 
+/* ── Phones: lighter frames, same identity ─────────────────────────────────
+ * On a ~390px screen the 28px corner flourishes and mid-edge diamonds eat into
+ * the text area, and every assistant message paying for its own orbit SVG and
+ * particle field adds paint cost while scrolling long chats. Keep the frame,
+ * backdrop art and glow; drop the decoration that does not read at this size. */
+@media (max-width: 640px) {
+	.qwyth-surface__ornament .qwyth-corner {
+		width: 16px;
+		height: 16px;
+	}
+
+	.qwyth-surface__ornament .qwyth-side-anchor,
+	.qwyth-surface__orbits,
+	.qwyth-surface__particles {
+		display: none;
+	}
+}
+
 /* ── Light Theme Graceful Adaptation ───────────────────────────────────────── */
 
 html:not(.dark) .qwyth-surface {

@@ -6,7 +6,7 @@
 </script>
 
 <div
-	class="qwyth-cap-chip inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium tracking-wide transition-colors select-none {active
+	class="qwyth-cap-chip inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium whitespace-nowrap sm:gap-1.5 sm:px-2.5 sm:text-xs tracking-wide transition-colors select-none {active
 		? 'border-orange-400 bg-orange-500/20 text-amber-100 shadow-[0_0_12px_rgba(255,101,0,0.42)]'
 		: available
 			? 'border-orange-500/45 bg-black/30 text-amber-200/90 dark:text-amber-200/90'

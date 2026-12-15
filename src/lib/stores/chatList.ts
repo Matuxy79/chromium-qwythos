@@ -50,14 +50,24 @@ export const refreshChatList = async (
 		// must never leave the sidebar on an infinite "Loading...". Seed an
 		// empty list and report the refresh as not accepted so callers skip
 		// their follow-up work (folders, etc.), exactly as a rejection would.
+		//
+		// But only seed when nothing is on screen yet. A refresh that fails
+		// with a list already shown is almost always transient — the socket
+		// reconnecting after a phone wakes from standby fires this before the
+		// network is back — and wiping the list made the sidebar blink empty
+		// and redraw. Keep what the user is looking at; the next reconnect or
+		// navigation refreshes it.
 		console.error('Failed to refresh chat list:', error);
 		if (generation === requestGeneration) {
-			chatsStore.set([]);
-			currentPage = 1;
-			allLoaded = true;
 			paginationReady = true;
+			if (get(chatsStore) === null) {
+				chatsStore.set([]);
+				currentPage = 1;
+				allLoaded = true;
+				return { accepted: false, allLoaded: true };
+			}
 		}
-		return { accepted: false, allLoaded: true };
+		return { accepted: false, allLoaded };
 	}
 
 	if (generation !== requestGeneration) {

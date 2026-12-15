@@ -114,13 +114,18 @@
 				return null;
 			});
 
-			if (res && res.chats) {
+			if (folder?.id !== folderId) {
+				// The user switched folders while this request was in flight.
+			} else if (res && res.chats) {
 				chats = res.chats;
 				totalChats = res.total ?? res.chats.length;
-			} else {
+			} else if (chats === null) {
 				chats = [];
 				totalChats = 0;
 			}
+			// else: a failed refresh (typically the socket reconnecting as the
+			// phone wakes, before the network is back) keeps the list on screen
+			// instead of flashing "no chats" and redrawing.
 			chatListLoading = false;
 		} else {
 			chats = [];

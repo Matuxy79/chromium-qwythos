@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **"Ember & Midnight" layered conversational architecture (`src/lib/components/qwyth/`).** Full three-layer `QwythSurface` primitive with cached WebP backdrops (`midnight-mountains.webp`, `ember-horizon.webp`), scalable 4-corner SVG ornaments and mid-edge diamond anchors, spiral `QwythInsignia`, persistent volcanic-horizon `QwythReleaseBanner` with live `Imagen` & `Code Exec` capability indicators, illustrated assistant response canvases with ornate footer divider, right-aligned user prompt surfaces, reactive prompt composer illumination, 2-column framed follow-up cards, `Auto`/`Lite`/`Standard`/`Cinematic` visual profiles in Settings → General, and hardened `Artifacts.svelte` opaque-origin sandboxing & theme isolation.
 - **Image editing & guest default-model parity.** Existing installs also receive the one-time Seedream 5.5 upgrade for untouched `images.edit.*` defaults, and guest `/api/config` responses now include `default_models`/`default_pinned_models` so guests default to Seed 2.1 Turbo while staying tool-free.
 
+### Fixed — mobile pass
+
+- **Flicker when a phone wakes from standby.** The frame governor read the sleep gap as a 0 FPS frame and demoted the render tier on every wake, which flipped the visual profile and restyled every surface. It now ignores pause gaps, takes a 3 s grace period after resume, and only counts recent long tasks; Auto no longer escalates to Cinematic on its own. The chat list, sidebar folders and folder page also keep what is on screen when the reconnect-time refresh fails, instead of blanking and redrawing.
+- **Header and banner pushed under the iOS status bar with the keyboard open.** The app shell now undoes the pan iOS leaves behind when the composer is focused.
+- **Launch intro cut off on phones.** The intro now scrolls, respects safe areas, and no longer breaks "QwythDream" mid-word.
+- **Mobile weight.** The service worker precaches the icons and manifest instead of the whole build (~51 MB, 4,800+ files, fetched on first visit and after every deploy); route chunks are cached as they are used. The release banner is a single row on phones, small-screen surfaces drop the orbit/particle/diamond decoration, and the background constellation drops its SVG blur filters on phones and holds still behind conversations.
+
 ### Changed
 
 - **Default model is now `bytedance-seed/seed-2-1-turbo`** (Seed 2.1 Turbo) for new chats, replacing Venice: Uncensored — a cost-efficient workhorse. Existing installations still on the old default are upgraded once on startup; explicit model choices are preserved.

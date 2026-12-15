@@ -1,5 +1,47 @@
 # Agent activity log
 
+## 2026-12-14 — Byte 13 mobile pass: standby flicker, keyboard pan, SW bloat (Claude Code)
+
+- **Standby flicker (root causes, from code):** (1) `renderGovernor.ts` recorded
+  the first frame after a wake — which carries the whole sleep as one `dt` — and
+  janky resume frames, so it demoted the tier on wake; each tier change flipped
+  `data-qwyth-profile` and restyled every surface's glow/artwork. `longTaskCount`
+  also never decayed, so any 3 long tasks in a session forced `static`. Now:
+  gap frames (≥250 ms) reset the window, a 3 s grace follows resume/bfcache,
+  long tasks are windowed, and Auto maps `full` to Standard (Cinematic opt-in).
+  (2) The socket `connect` that fires on wake refetches the chat list, folders
+  and folder page; the first fetch often fails while iOS networking wakes, and
+  each of those set its list to empty → blank-then-redraw. They now keep what is
+  shown on a failed refresh (initial load still seeds `[]`). `initFolders` also
+  builds the tree off-screen instead of resetting it across an `await`.
+- **Keyboard pan:** iOS pans the page on composer focus and the pan outlived the
+  shell shrinking to `visualViewport.height`, stranding the navbar/banner under
+  the status bar (user screenshot). `(app)/+layout.svelte` now `scrollTo(0,0)`s
+  (rAF-throttled, skipped while pinch-zoomed) and listens to viewport `scroll`.
+  `app.css`: `overscroll-behavior: none` on html/body and
+  `touch-action: manipulation` on controls, mobile media query only.
+- **Bloat:** PWA precache was `**/*.{js,css,html,ico,png,svg,woff2}` →
+  BUILD_NUMBERS. Now icons + manifest only; navigations NetworkFirst (3 s);
+  `/_app/immutable/` CacheFirst on use. The old `^\/static`/`^\/api\/config`
+  RegExp routes never matched (Workbox tests the full URL) — rewritten as
+  pathname matchers, config cache dropped.
+- **UI:** release banner is one row on phones (subtitle/pill from `sm` up);
+  surfaces ≤640px drop orbits/particles/side diamonds, 16px corners; stack
+  background drops SVG blur filters on phones and is still behind conversations;
+  `ReleaseIntro` scrolls, honours safe areas, and no longer wraps the title.
+- **Reviewed the in-app model's mobile advice** (user asked whether it was
+  right): viewport-fit/safe-area and visualViewport were already in place; the
+  status-bar overlap was the keyboard pan, not missing `env()`. "`dvh` shrinks
+  with the keyboard" is wrong on iOS. "Imagen/Code Exec tabs → bottom nav" misread
+  status chips as tabs. The Done/chevron bar is Safari's form accessory bar (not
+  controllable from a page). `enterkeyhint="send"` would mislabel Return, which
+  deliberately inserts a newline on touch devices.
+- **Verified by:** `npx vitest run` (BUILD_TESTS), new `renderGovernor.test.ts` and
+  `stores/chatList.test.ts`; `npx vite build`.
+- **Loose ends:** not tested on a physical iPhone (Chromium can't reproduce iOS
+  keyboard panning or standby). Existing installs drop the old precache when
+  the new service worker activates (next visit after deploy).
+
 ## 2026-12-14 — QwythDream-Byte13 full P1/P2 visual subsystem + Seed 2.1 Turbo default parity
 
 - **QwythDream-Byte13 modular UI (`src/lib/components/qwyth/`):** Built the full three-layer conversational surface architecture on top of the P0 tokens:

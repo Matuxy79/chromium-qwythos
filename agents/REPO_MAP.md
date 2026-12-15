@@ -147,11 +147,30 @@ defaults. Only "wyvern" hit in code: `src/routes/auth/+page.svelte`.
   on purpose: model avatars (`chat/Messages/ProfileImage`, `chat/ChatPlaceholder`,
   `chat/Placeholder`), because they also show uploaded photos. `app.html`
   `html.her #logo-her` still has `filter: invert(1)` (the "her" theme only).
-- **Caching:** `vite.config.ts` PWA precaches the icons with hash revisions (they
-  refresh on the next service-worker update), but also has runtime `CacheFirst`
-  (30 days) for `/static/*` and images, and the server sends
-  `Cache-Control: max-age=86400`. A returning browser may need a hard refresh;
-  Chrome's tab-favicon cache is sticky.
+- **Caching:** `vite.config.ts` PWA precaches only the icons + manifest (hash
+  revisions; they refresh on the next service-worker update). Runtime caches:
+  navigations `NetworkFirst` (3 s timeout, one `qwythos-shell` entry), hashed
+  `/_app/immutable/*` `CacheFirst`, `/static/*`, images and fonts `CacheFirst`
+  (30 days), and the server sends `Cache-Control: max-age=86400`. A returning
+  browser may need a hard refresh; Chrome's tab-favicon cache is sticky.
+  **Trap:** Workbox matches a RegExp `urlPattern` against the *full* URL, so
+  `/^\/static/` never matches — use `({ url, sameOrigin }) => …` matchers.
+  Do not widen `globPatterns` back to `**/*.js`: that precached ~51 MB.
+
+## Mobile shell & standby (added 2026-12-14)
+
+- `(app)/+layout.svelte` sizes `.app` to `visualViewport.height` on coarse
+  pointers and calls `scrollTo(0, 0)` when iOS leaves a keyboard pan behind
+  (that pan stranded the header/banner under the status bar).
+- `renderGovernor.ts` ignores the frame that carries a sleep gap (≥250 ms), takes
+  no samples for 3 s after resume / bfcache restore, and counts long tasks only
+  inside the 2 s window. Its promote path (light → full) is inert in practice —
+  the demote check prunes the shared buffer to 2 s, so the 10 s window never
+  fills — and Auto maps `full` to Standard anyway (Cinematic is opt-in only).
+- Socket `connect` fires on every wake; the first refetches often fail. Chat
+  list (`stores/chatList.ts`), sidebar folders (`Sidebar.svelte initFolders`)
+  and folder page (`FolderPlaceholder.svelte`) keep what is on screen on a
+  failed refresh — only an initial load seeds an empty list.
 
 ## Chat tool pipeline — web search, image generation, code (added 2026-11-30)
 
