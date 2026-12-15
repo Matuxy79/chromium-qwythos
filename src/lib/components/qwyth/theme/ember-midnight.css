@@ -1,0 +1,520 @@
+/* QwythOS v0.13 | QwythDream-Byte13 — Three-Layer Conversational Surface Engine
+ *
+ * Layering contract (Spec §3):
+ *   z-index: 0  — Global environment (QwythosStackBackground)
+ *   z-index: 1  — Layer 2 illustrated backdrop (shared cached WebP + orbits/stars)
+ *   z-index: 10 — Contrast gradient veil (guarantees readable center canvas)
+ *   z-index: 20 — Decorative SVG border & 4 independent corner ornaments
+ *   z-index: 30 — Layer 1 native interactive HTML content (selectable text, Markdown, KaTeX, code, controls)
+ *
+ * Unlayered CSS on purpose so surface rules override Tailwind's layered bg-/border- utilities.
+ */
+
+.qwyth-surface {
+	position: relative;
+	isolation: isolate;
+	border-radius: var(--qwyth-frame-radius);
+	background: var(--qwyth-midnight);
+	border: 1px solid rgb(255 101 0 / 52%);
+	box-shadow:
+		0 0 calc(14px * var(--qwyth-glow-scale)) rgb(255 101 0 / 18%),
+		0 8px 28px rgb(4 7 18 / 45%),
+		inset 0 0 calc(24px * var(--qwyth-glow-scale)) rgb(255 101 0 / 7%);
+	transition:
+		border-color 180ms ease,
+		box-shadow 220ms ease,
+		background-color 180ms ease;
+}
+
+/* Clipping container strictly for background art and ornaments so menus/tooltips on Layer 1 never clip */
+.qwyth-surface__layers {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.qwyth-surface__backdrop {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+}
+
+.qwyth-surface__art {
+	position: absolute;
+	inset: 0;
+	background-position: right bottom;
+	background-size: cover;
+	background-repeat: no-repeat;
+	opacity: var(--qwyth-backdrop-opacity);
+	transition: opacity 250ms ease;
+}
+
+.qwyth-surface__art--midnight {
+	background-image:
+		radial-gradient(circle at 82% 24%, rgb(255 193 107 / 22%), transparent 22%),
+		radial-gradient(ellipse at 72% 100%, rgb(255 101 0 / 20%), transparent 46%),
+		url('/themes/qwyth/midnight-mountains.webp');
+}
+
+.qwyth-surface__art--ember {
+	background-image:
+		radial-gradient(circle at 86% 62%, rgb(255 193 107 / 34%), transparent 28%),
+		radial-gradient(ellipse at 78% 100%, rgb(255 101 0 / 32%), transparent 54%),
+		url('/themes/qwyth/ember-horizon.webp');
+	background-position: right center;
+	opacity: var(--qwyth-banner-backdrop-opacity);
+}
+
+.qwyth-surface__art--composer {
+	background-image:
+		radial-gradient(ellipse at 50% 118%, rgb(23 37 75 / 72%), transparent 60%),
+		url('/themes/qwyth/midnight-mountains.webp');
+	background-position: center 88%;
+	opacity: calc(var(--qwyth-backdrop-opacity) * 0.72);
+}
+
+.qwyth-surface__orbits {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: var(--qwyth-orbit-opacity);
+	pointer-events: none;
+}
+
+.qwyth-surface__particles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	opacity: var(--qwyth-particle-opacity);
+	background-image:
+		radial-gradient(circle, rgb(255 193 107 / 70%) 0 1px, transparent 1.6px),
+		radial-gradient(circle, rgb(255 130 46 / 55%) 0 0.85px, transparent 1.5px),
+		radial-gradient(circle, rgb(173 205 255 / 45%) 0 0.8px, transparent 1.4px);
+	background-size:
+		110px 92px,
+		154px 128px,
+		196px 160px;
+	background-position:
+		12px 18px,
+		64px 42px,
+		28px 88px;
+}
+
+.qwyth-surface__veil {
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	pointer-events: none;
+	border-radius: inherit;
+}
+
+/* Assistant contrast veil: protects left/center text (>8:1 contrast) while showing right/bottom landscape */
+.qwyth-surface[data-variant='assistant'] .qwyth-surface__veil {
+	background:
+		linear-gradient(
+			96deg,
+			rgb(11 16 36 / 92%) 0%,
+			rgb(13 19 42 / 84%) 48%,
+			rgb(13 19 42 / 56%) 82%,
+			rgb(13 19 42 / 64%) 100%
+		),
+		linear-gradient(180deg, rgb(8 13 29 / 42%) 0%, transparent 32%, rgb(8 13 29 / 68%) 100%);
+}
+
+.qwyth-surface[data-variant='user'] .qwyth-surface__veil {
+	background: linear-gradient(135deg, rgb(20 32 64 / 92%) 0%, rgb(23 37 75 / 80%) 100%);
+}
+
+.qwyth-surface[data-variant='composer'] .qwyth-surface__veil {
+	background: linear-gradient(
+		180deg,
+		rgb(11 16 36 / 86%) 0%,
+		rgb(13 19 42 / 78%) 65%,
+		rgb(23 37 75 / 58%) 100%
+	);
+}
+
+.qwyth-surface[data-variant='banner'] .qwyth-surface__veil {
+	background: linear-gradient(
+		90deg,
+		rgb(16 11 18 / 92%) 0%,
+		rgb(24 14 16 / 74%) 46%,
+		rgb(40 17 10 / 32%) 78%,
+		rgb(26 11 8 / 46%) 100%
+	);
+}
+
+.qwyth-surface[data-variant='followup'] .qwyth-surface__veil {
+	background: linear-gradient(135deg, rgb(13 19 42 / 94%) 0%, rgb(23 37 75 / 84%) 100%);
+}
+
+.qwyth-surface__ornament {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	pointer-events: none;
+	border-radius: inherit;
+}
+
+.qwyth-surface__content {
+	position: relative;
+	z-index: 30;
+	min-width: 0;
+}
+
+/* ── Variants ──────────────────────────────────────────────────────────────── */
+
+.qwyth-surface[data-variant='assistant'] {
+	background: var(--qwyth-midnight);
+	border-color: rgb(255 101 0 / 68%);
+	box-shadow:
+		0 0 calc(16px * var(--qwyth-glow-scale)) rgb(255 101 0 / 22%),
+		0 12px 32px rgb(4 7 18 / 55%),
+		inset 0 0 calc(26px * var(--qwyth-glow-scale)) rgb(255 101 0 / 8%);
+}
+
+.qwyth-surface[data-variant='user'] {
+	background: linear-gradient(135deg, #131f40, var(--qwyth-dream));
+	border-color: rgb(154 52 0 / 72%);
+	box-shadow:
+		0 0 calc(10px * var(--qwyth-glow-scale)) rgb(255 101 0 / 12%),
+		0 6px 20px rgb(4 7 18 / 38%),
+		inset 0 0 calc(16px * var(--qwyth-glow-scale)) rgb(255 123 26 / 6%);
+}
+
+.qwyth-surface[data-variant='user']:hover {
+	border-color: rgb(255 101 0 / 68%);
+}
+
+.qwyth-surface[data-variant='composer'] {
+	border-radius: var(--qwyth-composer-radius);
+	background: linear-gradient(135deg, var(--qwyth-midnight), var(--qwyth-dream));
+	border-color: rgb(255 101 0 / 72%);
+	box-shadow:
+		0 0 calc(18px * var(--qwyth-glow-scale)) rgb(255 101 0 / 24%),
+		0 10px 28px rgb(4 7 18 / 52%),
+		inset 0 0 calc(22px * var(--qwyth-glow-scale)) rgb(255 101 0 / 8%);
+}
+
+.qwyth-surface[data-variant='composer']:focus-within {
+	border-color: var(--qwyth-heading);
+	box-shadow:
+		0 0 calc(22px * var(--qwyth-glow-scale)) rgb(255 101 0 / 38%),
+		0 10px 30px rgb(4 7 18 / 56%),
+		inset 0 0 calc(26px * var(--qwyth-glow-scale)) rgb(255 193 107 / 10%);
+}
+
+.qwyth-surface[data-variant='banner'] {
+	background: linear-gradient(100deg, #120c14 0%, #24110b 55%, #3a190a 100%);
+	border-color: rgb(255 101 0 / 76%);
+	box-shadow:
+		0 0 calc(20px * var(--qwyth-glow-scale)) rgb(255 101 0 / 26%),
+		0 8px 24px rgb(4 7 18 / 48%),
+		inset 0 0 calc(28px * var(--qwyth-glow-scale)) rgb(255 101 0 / 12%);
+}
+
+.qwyth-surface[data-variant='followup'] {
+	border-radius: 12px;
+	background: #0e1631;
+	border-color: rgb(154 52 0 / 78%);
+	box-shadow:
+		0 0 calc(6px * var(--qwyth-glow-scale)) rgb(255 101 0 / 10%),
+		inset 0 0 12px rgb(255 101 0 / 4%);
+}
+
+.qwyth-surface[data-variant='followup']:hover,
+.qwyth-surface[data-variant='followup']:focus-visible {
+	border-color: var(--qwyth-ember);
+	box-shadow:
+		0 0 calc(14px * var(--qwyth-glow-scale)) rgb(255 101 0 / 26%),
+		inset 0 0 16px rgb(255 101 0 / 10%);
+}
+
+/* ── Assistant Prose & Technical Typography (Dark Ember & Midnight) ────────── */
+
+:root.dark .qwyth-assistant-prose {
+	color: var(--qwyth-response);
+}
+
+:root.dark[data-qwyth-warm-text='false'] .qwyth-assistant-prose {
+	color: #f3e8d8;
+}
+
+:root.dark .qwyth-assistant-prose :is(.prose, .markdown-prose) {
+	color: inherit;
+	--tw-prose-body: currentColor;
+	--tw-prose-invert-body: currentColor;
+	--tw-prose-headings: var(--qwyth-heading);
+	--tw-prose-invert-headings: var(--qwyth-heading);
+	--tw-prose-bold: #ffd48f;
+	--tw-prose-invert-bold: #ffd48f;
+	--tw-prose-links: #ffb35c;
+	--tw-prose-invert-links: #ffb35c;
+	--tw-prose-bullets: var(--qwyth-ember);
+	--tw-prose-invert-bullets: var(--qwyth-ember);
+	--tw-prose-counters: var(--qwyth-heading);
+	--tw-prose-invert-counters: var(--qwyth-heading);
+	--tw-prose-hr: rgb(255 101 0 / 28%);
+	--tw-prose-invert-hr: rgb(255 101 0 / 28%);
+	--tw-prose-quotes: #f7c484;
+	--tw-prose-invert-quotes: #f7c484;
+	--tw-prose-quote-borders: rgb(255 101 0 / 55%);
+	--tw-prose-invert-quote-borders: rgb(255 101 0 / 55%);
+	--tw-prose-th-borders: rgb(255 101 0 / 35%);
+	--tw-prose-invert-th-borders: rgb(255 101 0 / 35%);
+	--tw-prose-td-borders: rgb(255 101 0 / 18%);
+	--tw-prose-invert-td-borders: rgb(255 101 0 / 18%);
+}
+
+:root.dark .qwyth-assistant-prose :is(h1, h2, h3, h4, h5, h6) {
+	color: var(--qwyth-heading);
+}
+
+:root.dark .qwyth-assistant-prose :is(strong, b) {
+	color: #ffd694;
+}
+
+:root.dark .qwyth-assistant-prose a {
+	color: #ffba69;
+	text-decoration-color: rgb(255 101 0 / 55%);
+}
+
+:root.dark .qwyth-assistant-prose a:hover {
+	color: #ffe0a8;
+}
+
+/* Keep code blocks dark-abyss and neutral/syntax-highlighted for optimal programming readability */
+:root.dark .qwyth-assistant-prose pre,
+:root.dark .qwyth-assistant-prose .cm-editor {
+	background-color: var(--qwyth-abyss);
+	border-color: rgb(255 101 0 / 24%);
+	color: #e5e9f5;
+}
+
+:root.dark .qwyth-assistant-prose :not(pre) > code {
+	background-color: rgb(8 13 29 / 82%);
+	color: #ffd599;
+	border: 1px solid rgb(255 101 0 / 24%);
+	border-radius: 5px;
+	padding: 0.1em 0.35em;
+}
+
+/* Keep KaTeX math high-contrast and luminous */
+:root.dark .qwyth-assistant-prose .katex {
+	color: #ffe0ad;
+}
+
+/* User bubble text */
+:root.dark .qwyth-user-prose {
+	color: var(--qwyth-user-text);
+}
+
+:root.dark .qwyth-user-prose :is(.prose, .markdown-prose) {
+	color: var(--qwyth-user-text);
+	--tw-prose-invert-body: var(--qwyth-user-text);
+	--tw-prose-invert-headings: var(--qwyth-heading);
+}
+
+/* ── Runtime State Illumination (Spec §9: y_t = g(x_t, theta_theme)) ──────── */
+
+.qwyth-surface[data-state='reasoning'] {
+	animation: qwyth-reasoning-pulse 3s ease-in-out infinite;
+}
+
+.qwyth-surface[data-state='streaming'] {
+	border-color: var(--qwyth-ember-hot);
+	animation: qwyth-ember-pulse 2.2s ease-in-out infinite;
+}
+
+.qwyth-surface[data-state='imagen'] {
+	border-color: #ff8c38;
+	box-shadow:
+		0 0 calc(20px * var(--qwyth-glow-scale)) rgb(255 123 26 / 32%),
+		0 0 calc(32px * var(--qwyth-glow-scale)) rgb(147 51 234 / 16%),
+		inset 0 0 calc(26px * var(--qwyth-glow-scale)) rgb(255 123 26 / 10%);
+}
+
+.qwyth-surface[data-state='executing'] {
+	border-color: var(--qwyth-heading);
+	box-shadow:
+		0 0 calc(18px * var(--qwyth-glow-scale)) rgb(255 193 107 / 28%),
+		inset 0 0 calc(24px * var(--qwyth-glow-scale)) rgb(255 101 0 / 9%);
+}
+
+.qwyth-surface[data-state='completed'] {
+	animation: qwyth-completed-flash 900ms ease-out 1;
+}
+
+.qwyth-surface[data-state='error'] {
+	border-color: rgb(239 68 68 / 82%);
+	box-shadow:
+		0 0 calc(16px * var(--qwyth-glow-scale)) rgb(239 68 68 / 26%),
+		inset 0 0 22px rgb(239 68 68 / 10%);
+}
+
+.qwyth-surface[data-state='cancelled'] {
+	border-color: rgb(154 52 0 / 55%);
+	box-shadow: 0 0 6px rgb(154 52 0 / 12%);
+}
+
+/* Active sweep line along frame edges when streaming or executing */
+.qwyth-surface__sweep {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	height: 2px;
+	z-index: 22;
+	pointer-events: none;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		rgb(255 101 0 / 0%) 18%,
+		#ffc16b 50%,
+		rgb(255 101 0 / 0%) 82%,
+		transparent 100%
+	);
+	background-size: 200% 100%;
+	animation: qwyth-edge-sweep 2.1s linear infinite;
+}
+
+.qwyth-surface__sweep--top {
+	top: 0;
+}
+
+.qwyth-surface__sweep--bottom {
+	bottom: 0;
+}
+
+.qwyth-surface__nebula {
+	position: absolute;
+	inset: 0;
+	z-index: 6;
+	pointer-events: none;
+	background:
+		radial-gradient(circle at 25% 35%, rgb(255 101 0 / 18%), transparent 45%),
+		radial-gradient(circle at 75% 65%, rgb(139 92 246 / 18%), transparent 48%);
+	animation: qwyth-nebula-breathe 3.4s ease-in-out infinite;
+}
+
+/* Lite profile turns off costly glow animations while preserving clarity */
+:root[data-qwyth-profile='lite'] .qwyth-surface[data-state='reasoning'],
+:root[data-qwyth-profile='lite'] .qwyth-surface[data-state='streaming'],
+:root[data-qwyth-profile='lite'] .qwyth-surface__nebula {
+	animation: none;
+}
+
+/* ── Light Theme Graceful Adaptation ───────────────────────────────────────── */
+
+html:not(.dark) .qwyth-surface {
+	background: #f5f7fc;
+	border-color: rgb(217 95 24 / 45%);
+	box-shadow:
+		0 2px 12px rgb(13 19 42 / 7%),
+		0 0 8px rgb(255 101 0 / 10%);
+}
+
+html:not(.dark) .qwyth-surface__art {
+	opacity: 0.08;
+}
+
+html:not(.dark) .qwyth-surface__particles {
+	opacity: 0;
+}
+
+html:not(.dark) .qwyth-surface[data-variant='assistant'] .qwyth-surface__veil {
+	background: linear-gradient(135deg, rgb(249 250 254 / 94%) 0%, rgb(241 245 253 / 88%) 100%);
+}
+
+html:not(.dark) .qwyth-surface[data-variant='user'] .qwyth-surface__veil {
+	background: linear-gradient(135deg, rgb(238 242 251 / 96%) 0%, rgb(226 233 247 / 92%) 100%);
+}
+
+html:not(.dark) .qwyth-surface[data-variant='composer'] .qwyth-surface__veil {
+	background: linear-gradient(180deg, rgb(255 255 255 / 95%) 0%, rgb(242 246 253 / 92%) 100%);
+}
+
+html:not(.dark) .qwyth-surface[data-variant='banner'] {
+	background: linear-gradient(100deg, #fff5eb 0%, #fde8d5 62%, #fad9bc 100%);
+	border-color: rgb(234 88 12 / 50%);
+}
+
+html:not(.dark) .qwyth-surface[data-variant='banner'] .qwyth-surface__veil {
+	background: linear-gradient(90deg, rgb(255 248 240 / 88%) 0%, rgb(255 242 228 / 65%) 100%);
+}
+
+html:not(.dark) .qwyth-surface[data-variant='followup'] .qwyth-surface__veil {
+	background: linear-gradient(135deg, rgb(255 250 245 / 96%) 0%, rgb(248 241 234 / 92%) 100%);
+}
+
+/* ── Keyframes & Reduced Motion ────────────────────────────────────────────── */
+
+@keyframes qwyth-ember-pulse {
+	0%,
+	100% {
+		border-color: rgb(210 88 18 / 72%);
+		box-shadow:
+			0 0 calc(12px * var(--qwyth-glow-scale)) rgb(255 101 0 / 18%),
+			0 10px 28px rgb(4 7 18 / 48%),
+			inset 0 0 calc(20px * var(--qwyth-glow-scale)) rgb(255 101 0 / 6%);
+	}
+	50% {
+		border-color: #ff9e39;
+		box-shadow:
+			0 0 calc(22px * var(--qwyth-glow-scale)) rgb(255 130 40 / 34%),
+			0 10px 28px rgb(4 7 18 / 48%),
+			inset 0 0 calc(28px * var(--qwyth-glow-scale)) rgb(255 160 60 / 12%);
+	}
+}
+
+@keyframes qwyth-reasoning-pulse {
+	0%,
+	100% {
+		border-color: rgb(180 78 24 / 62%);
+	}
+	50% {
+		border-color: rgb(255 170 72 / 90%);
+	}
+}
+
+@keyframes qwyth-edge-sweep {
+	0% {
+		background-position: 180% 0;
+	}
+	100% {
+		background-position: -180% 0;
+	}
+}
+
+@keyframes qwyth-nebula-breathe {
+	0%,
+	100% {
+		opacity: 0.45;
+	}
+	50% {
+		opacity: 0.9;
+	}
+}
+
+@keyframes qwyth-completed-flash {
+	0% {
+		border-color: #ffd591;
+		box-shadow: 0 0 24px rgb(255 193 107 / 42%);
+	}
+	100% {
+		border-color: rgb(255 101 0 / 68%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.qwyth-surface,
+	.qwyth-surface *,
+	.qwyth-surface__sweep,
+	.qwyth-surface__nebula {
+		animation: none !important;
+		transition: none !important;
+	}
+}

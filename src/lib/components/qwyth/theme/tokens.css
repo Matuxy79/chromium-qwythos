@@ -1,0 +1,55 @@
+/* QwythOS v0.13 | QwythDream-Byte13 — "Ember & Midnight" Design Tokens */
+
+:root {
+	/* Core palette */
+	--qwyth-abyss: #080d1d;
+	--qwyth-midnight: #0d132a;
+	--qwyth-midnight-elevated: #121b38;
+	--qwyth-dream: #17254b;
+	--qwyth-ember: #ff6500;
+	--qwyth-ember-hot: #ff7b1a;
+	--qwyth-response: #f59a36;
+	--qwyth-heading: #ffc16b;
+	--qwyth-copper: #9a3400;
+	--qwyth-muted: #b58b65;
+	--qwyth-placeholder: #8ea0bf;
+	--qwyth-crimson: #ef4444;
+	--qwyth-user-text: #fde6c8;
+
+	/* Geometry */
+	--qwyth-frame-radius: 16px;
+	--qwyth-frame-padding: 20px;
+	--qwyth-composer-radius: 20px;
+
+	/* Rendering profile intensities (updated by QwythThemeProvider) */
+	--qwyth-glow-scale: 1;
+	--qwyth-backdrop-opacity: 0.38;
+	--qwyth-banner-backdrop-opacity: 0.72;
+	--qwyth-orbit-opacity: 0.24;
+	--qwyth-particle-opacity: 0.45;
+}
+
+/* Profile presets on :root[data-qwyth-profile] */
+:root[data-qwyth-profile='lite'] {
+	--qwyth-glow-scale: 0.4;
+	--qwyth-backdrop-opacity: 0.2;
+	--qwyth-banner-backdrop-opacity: 0.48;
+	--qwyth-orbit-opacity: 0;
+	--qwyth-particle-opacity: 0;
+}
+
+:root[data-qwyth-profile='standard'] {
+	--qwyth-glow-scale: 1;
+	--qwyth-backdrop-opacity: 0.36;
+	--qwyth-banner-backdrop-opacity: 0.72;
+	--qwyth-orbit-opacity: 0.22;
+	--qwyth-particle-opacity: 0.4;
+}
+
+:root[data-qwyth-profile='cinematic'] {
+	--qwyth-glow-scale: 1.3;
+	--qwyth-backdrop-opacity: 0.48;
+	--qwyth-banner-backdrop-opacity: 0.85;
+	--qwyth-orbit-opacity: 0.36;
+	--qwyth-particle-opacity: 0.85;
+}

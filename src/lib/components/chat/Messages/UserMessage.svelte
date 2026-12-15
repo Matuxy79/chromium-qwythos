@@ -20,6 +20,7 @@
 	import Image from '$lib/components/common/Image.svelte';
 	import DeleteConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import SubagentResultRow from './SubagentResultRow.svelte';
+	import QwythSurface from '$lib/components/qwyth/surfaces/QwythSurface.svelte';
 
 	const i18n = getContext('i18n');
 	export let user;
@@ -373,12 +374,15 @@
 			{:else if message.content !== ''}
 				<div class="w-full">
 					<div class="flex {($settings?.chatBubble ?? true) ? 'justify-end pb-1' : 'w-full'}">
-						<div
-							class="rounded-3xl {($settings?.chatBubble ?? true)
-								? `max-w-[90%] px-4 py-1.5 qwyth-surface-2 ${
-										message.files ? 'rounded-tr-lg' : ''
-									}`
-								: ' w-full'}"
+						<QwythSurface
+							variant="user"
+							ornaments={($settings?.chatBubble ?? true) && !compactPreview}
+							sideAnchors={false}
+							art="none"
+							className={($settings?.chatBubble ?? true)
+								? `max-w-[85%] rounded-2xl ${message.files ? 'rounded-tr-lg' : ''}`
+								: 'w-full rounded-2xl'}
+							contentClassName="px-4 py-2 qwyth-user-prose"
 						>
 							{#if message.content}
 								{#if $settings?.renderMarkdownInUserMessages ?? true}
@@ -399,7 +403,7 @@
 									</div>
 								{/if}
 							{/if}
-						</div>
+						</QwythSurface>
 					</div>
 				</div>
 			{/if}

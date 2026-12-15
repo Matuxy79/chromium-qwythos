@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { createEventDispatcher, fade } from 'svelte';
+	import { createEventDispatcher } from 'svelte';
+	import { fade } from 'svelte/transition';
 
 	// QwythDream Byte 13 launch intro — shown once per version after sign-in
 	// (or guest entry). Dismissal is remembered per version by the root layout.
@@ -7,6 +8,12 @@
 	export let version = '';
 
 	const dispatch = createEventDispatcher();
+
+	const handleKeydown = (e: KeyboardEvent) => {
+		if (show && e.key === 'Escape') {
+			dispatch('dismiss');
+		}
+	};
 
 	const features = [
 		{
@@ -31,6 +38,8 @@
 		}
 	];
 </script>
+
+<svelte:window on:keydown={handleKeydown} />
 
 {#if show}
 	<div

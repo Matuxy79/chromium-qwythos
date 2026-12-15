@@ -63,6 +63,11 @@
 	import RegenerateMenu from './ResponseMessage/RegenerateMenu.svelte';
 	import StatusHistory from './ResponseMessage/StatusHistory.svelte';
 	import FullHeightIframe from '$lib/components/common/FullHeightIframe.svelte';
+	import QwythSurface from '$lib/components/qwyth/surfaces/QwythSurface.svelte';
+	import QwythInsignia from '$lib/components/qwyth/branding/QwythInsignia.svelte';
+	import QwythFooterDivider from '$lib/components/qwyth/conversation/QwythFooterDivider.svelte';
+	import StreamingIndicator from '$lib/components/qwyth/runtime/StreamingIndicator.svelte';
+	import { deriveMessageSurfaceState } from '$lib/components/qwyth/runtime/runtime.store';
 	// OutputEditView carries its own CodeMirror 6 setup (~400KB) and only renders
 	// while a message is being edited. Memoised so the {#await} below doesn't
 	// return to its pending branch on re-render.
@@ -454,6 +459,7 @@
 	};
 
 	let feedbackLoading = false;
+	$: surfaceState = deriveMessageSurfaceState(message);
 
 	const feedbackHandler = async (rating: number | null = null, details: object | null = null) => {
 		feedbackLoading = true;
@@ -674,22 +680,45 @@
 		</div>
 
 		<div class="flex-auto w-0 pl-1 relative">
-			{#if !compactPreview}
-				<Name>
-					<Tooltip content={model?.name ?? message.model} placement="top-start">
-						<span id="response-message-model-name" class="line-clamp-1 font-medium qwyth-heading">
-							{model?.name ?? message.model}
-						</span>
-					</Tooltip>
-				</Name>
-			{/if}
+			<QwythSurface
+				variant="assistant"
+				state={surfaceState}
+				ornaments={!compactPreview}
+				sideAnchors={!compactPreview}
+				art={compactPreview ? 'none' : 'midnight'}
+				className="w-full"
+				contentClassName={compactPreview ? 'px-3 py-2' : 'px-4 py-3.5 sm:px-5 sm:py-4'}
+			>
+				{#if !compactPreview}
+					<div class="mb-2 flex items-center justify-between gap-2">
+						<div class="flex min-w-0 items-center gap-2">
+							<QwythInsignia
+								size={22}
+								active={surfaceState === 'streaming' ||
+									surfaceState === 'imagen' ||
+									surfaceState === 'executing'}
+							/>
+							<Name>
+								<Tooltip content={model?.name ?? message.model} placement="top-start">
+									<span
+										id="response-message-model-name"
+										class="line-clamp-1 font-semibold qwyth-heading"
+									>
+										{model?.name ?? message.model}
+									</span>
+								</Tooltip>
+							</Name>
+						</div>
+						<StreamingIndicator state={surfaceState} />
+					</div>
+				{/if}
 
-			<div>
-				<div class="chat-{message.role} w-full min-w-full">
-					<div>
-						{#if model?.info?.meta?.capabilities?.status_updates ?? true}
-							<StatusHistory statusHistory={message?.statusHistory} />
-						{/if}
+				<div>
+					<div class="chat-{message.role} w-full min-w-full">
+						<div>
+							{#if model?.info?.meta?.capabilities?.status_updates ?? true}
+								<StatusHistory statusHistory={message?.statusHistory} />
+							{/if}
 
 						{#if message?.files && message.files?.filter( (f) => ['image', 'file'].includes(f.type) ).length > 0}
 							<div
@@ -819,7 +848,7 @@
 
 						<div
 							bind:this={contentContainerElement}
-							class="w-full flex flex-col relative {edit ? 'hidden' : ''}"
+							class="w-full flex flex-col relative qwyth-assistant-prose {edit ? 'hidden' : ''}"
 							id="response-content-container"
 						>
 							{#if !hasResponseContent && !message.done && !message.error && !hasVisibleStatus}
@@ -922,9 +951,14 @@
 						</Tooltip>
 					</div>
 				{:else if !edit}
+					{#if !compactPreview && (message.done || siblings.length > 1)}
+						<QwythFooterDivider />
+					{/if}
 					<div
 						bind:this={buttonsContainerElement}
-						class="flex items-center justify-start overflow-x-auto whitespace-nowrap buttons text-gray-600 dark:text-gray-300 mt-0.5 [&>*]:shrink-0"
+						class="flex items-center {compactPreview
+							? 'justify-start'
+							: 'justify-center'} overflow-x-auto whitespace-nowrap buttons text-amber-700/80 dark:text-amber-200/75 mt-0.5 [&>*]:shrink-0"
 					>
 						{#if message.done || siblings.length > 1}
 							{#if siblings.length > 1}
@@ -1583,37 +1617,40 @@
 							{/if}
 						{/if}
 					</div>
-
-					{#if message.done && showRateComment}
-						<RateComment
-							bind:message
-							bind:show={showRateComment}
-							on:save={async (e) => {
-								await feedbackHandler(null, {
-									...e.detail
-								});
-							}}
-						/>
-					{/if}
-
-					{#if (isLastMessage || ($settings?.keepFollowUpPrompts ?? false)) && message.done && !readOnly && (message?.followUps ?? []).length > 0}
-						<div class="my-2.5" in:fade={{ duration: 100 }}>
-							<FollowUps
-								followUps={message?.followUps}
-								onClick={(prompt) => {
-									if ($settings?.insertFollowUpPrompt ?? false) {
-										// Insert the follow-up prompt into the input box
-										setInputText(prompt);
-									} else {
-										// Submit the follow-up prompt directly
-										submitMessage(message?.id, prompt);
-									}
-								}}
-							/>
-						</div>
-					{/if}
 				{/if}
 			</div>
+			</QwythSurface>
+
+			{#if !compactPreview && !edit}
+				{#if message.done && showRateComment}
+					<RateComment
+						bind:message
+						bind:show={showRateComment}
+						on:save={async (e) => {
+							await feedbackHandler(null, {
+								...e.detail
+							});
+						}}
+					/>
+				{/if}
+
+				{#if (isLastMessage || ($settings?.keepFollowUpPrompts ?? false)) && message.done && !readOnly && (message?.followUps ?? []).length > 0}
+					<div class="my-2.5" in:fade={{ duration: 100 }}>
+						<FollowUps
+							followUps={message?.followUps}
+							onClick={(prompt) => {
+								if ($settings?.insertFollowUpPrompt ?? false) {
+									// Insert the follow-up prompt into the input box
+									setInputText(prompt);
+								} else {
+									// Submit the follow-up prompt directly
+									submitMessage(message?.id, prompt);
+								}
+							}}
+						/>
+					</div>
+				{/if}
+			{/if}
 		</div>
 	</div>
 {/key}

@@ -39,34 +39,40 @@
 	}
 
 	const iframeLoadHandler = () => {
-		iframeElement.contentWindow.addEventListener(
-			'click',
-			function (e) {
-				const target = e.target.closest('a');
-				if (target && target.href) {
-					e.preventDefault();
-					const url = new URL(target.href, iframeElement.baseURI);
-					if (url.origin === window.location.origin) {
-						iframeElement.contentWindow.history.pushState(
-							null,
-							'',
-							url.pathname + url.search + url.hash
-						);
-					} else {
-						console.info('External navigation blocked:', url.href);
+		// Sandboxed iframes without allow-same-origin have an opaque origin;
+		// touching contentWindow throws SecurityError by design.
+		if (!iframeElement?.contentWindow || !($settings?.iframeSandboxAllowSameOrigin ?? false)) {
+			return;
+		}
+		try {
+			const win = iframeElement.contentWindow;
+			win.addEventListener(
+				'click',
+				function (e) {
+					const target = (e.target as HTMLElement | null)?.closest('a');
+					if (target && target.href) {
+						e.preventDefault();
+						const url = new URL(target.href, iframeElement.baseURI);
+						if (url.origin === window.location.origin) {
+							win.history.pushState(null, '', url.pathname + url.search + url.hash);
+						} else {
+							console.info('External navigation blocked:', url.href);
+						}
 					}
-				}
-			},
-			true
-		);
+				},
+				true
+			);
 
-		// Cancel drag when hovering over iframe
-		iframeElement.contentWindow.addEventListener('mouseenter', function (e) {
-			e.preventDefault();
-			iframeElement.contentWindow.addEventListener('dragstart', (event) => {
-				event.preventDefault();
+			// Cancel drag when hovering over iframe
+			win.addEventListener('mouseenter', function (e) {
+				e.preventDefault();
+				win.addEventListener('dragstart', (event) => {
+					event.preventDefault();
+				});
 			});
-		});
+		} catch {
+			// Opaque-origin sandbox isolation active; ignore cross-origin listener errors.
+		}
 	};
 
 	const showFullScreen = () => {
@@ -122,8 +128,9 @@
 </script>
 
 <div
-	class=" w-full h-full relative flex flex-col bg-white dark:bg-gray-850"
+	class="w-full h-full relative isolate flex flex-col bg-white dark:bg-gray-850"
 	id="artifacts-container"
+	data-qwyth-isolated="true"
 >
 	<div class="w-full h-full flex flex-col flex-1 relative">
 		{#if contents.length > 0}
@@ -250,7 +257,8 @@
 									contents[selectedContentIdx].content,
 									$config?.ui?.iframe_csp ?? ''
 								)}
-								class="w-full border-0 h-full rounded-none"
+								class="w-full border-0 h-full rounded-none bg-white"
+								style="color-scheme: normal;"
 								sandbox="allow-scripts allow-downloads{($settings?.iframeSandboxAllowForms ?? false)
 									? ' allow-forms'
 									: ''}{($settings?.iframeSandboxAllowSameOrigin ?? false)

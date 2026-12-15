@@ -126,6 +126,12 @@
 	import XMark from '../icons/XMark.svelte';
 	import EmbeddedChatHistoryDropdown from './EmbeddedChatHistoryDropdown.svelte';
 	import InputVariablesModal from './MessageInput/InputVariablesModal.svelte';
+	import QwythReleaseBanner from '$lib/components/qwyth/branding/QwythReleaseBanner.svelte';
+	import { qwythThemeSettings } from '$lib/components/qwyth/theme/theme.store';
+	import {
+		deriveMessageSurfaceState,
+		updateQwythRuntime
+	} from '$lib/components/qwyth/runtime/runtime.store';
 
 	export let chatIdProp = '';
 	export let embedded = false;
@@ -451,6 +457,19 @@
 	let showCommands = false;
 
 	let generating = false;
+
+	$: {
+		const currentMsg = history?.currentId ? history?.messages?.[history.currentId] : null;
+		const msgState =
+			currentMsg?.role === 'assistant' ? deriveMessageSurfaceState(currentMsg) : 'idle';
+		const isStreamingNow = Boolean(generating || (taskIds ?? []).length > 0 || msgState === 'streaming');
+		updateQwythRuntime({
+			streaming: isStreamingNow,
+			imagenActive: msgState === 'imagen' || (isStreamingNow && imageGenerationEnabled),
+			codeExecActive: msgState === 'executing',
+			hasError: msgState === 'error'
+		});
+	}
 	let dragged = false;
 	let generationController = null;
 	let contextCompactionToastId = null;
@@ -4025,6 +4044,27 @@
 						{#if !embedded && !($selectedFolder?.meta?.background_image_url || $settings?.backgroundImageUrl || $config?.license_metadata?.background_image_url)}
 							<QwythosStackBackground conversation={!!history?.currentId} />
 						{/if}
+						{#if !embedded && $qwythThemeSettings.showReleaseBanner}
+							<div
+								class="relative z-10 shrink-0 w-full px-3.5 pt-2 {$mobile
+									? ''
+									: 'md:pt-12'} pb-1.5 {($settings?.widescreenMode ?? null)
+									? 'max-w-full'
+									: 'max-w-[58rem]'} mx-auto"
+							>
+								<QwythReleaseBanner
+									version={$config?.version ?? '0.13.0'}
+									imagenEnabled={Boolean(
+										$config?.features?.enable_image_generation &&
+											($user?.role === 'admin' || $user?.permissions?.features?.image_generation)
+									)}
+									codeExecEnabled={Boolean(
+										$config?.features?.enable_code_interpreter &&
+											($user?.role === 'admin' || $user?.permissions?.features?.code_interpreter)
+									)}
+								/>
+							</div>
+						{/if}
 						{#if ($settings?.landingPageMode === 'chat' && !$selectedFolder) || createMessagesList(history, history.currentId).length > 0}
 							<div
 								class=" pb-2.5 flex flex-col justify-between w-full min-w-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain max-w-full z-10 scrollbar-hidden"
@@ -4050,7 +4090,11 @@
 										}}
 										bind:selectedModels
 										{atSelectedModel}
-										className={embedded ? 'min-h-full w-full flex flex-col pt-4' : 'min-h-full w-full flex flex-col pt-2 md:pt-18'}
+										className={embedded
+											? 'min-h-full w-full flex flex-col pt-4'
+											: $qwythThemeSettings.showReleaseBanner
+												? 'min-h-full w-full flex flex-col pt-1'
+												: 'min-h-full w-full flex flex-col pt-2 md:pt-18'}
 										{sendMessage}
 										{showMessage}
 										{submitMessage}
@@ -4246,8 +4290,8 @@
 								</div>
 							</div>
 						{:else}
-							<div class="relative isolate flex items-center h-full overflow-hidden">
-								<div class="relative z-10 flex h-full w-full items-center">
+							<div class="relative isolate flex flex-1 min-h-0 items-center overflow-y-auto scrollbar-hidden">
+								<div class="relative z-10 flex min-h-full w-full items-center">
 									<Placeholder
 										{history}
 										bind:selectedModels

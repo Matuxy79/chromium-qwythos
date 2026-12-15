@@ -13,12 +13,20 @@
 	import UserSettingRow from './UserSettingRow.svelte';
 	import UserSettingSection from './UserSettingSection.svelte';
 	import SettingsSelect from '$lib/components/common/SettingsSelect.svelte';
+	import {
+		qwythProfilePreference,
+		qwythThemeSettings,
+		setQwythProfilePreference,
+		updateQwythThemeSettings,
+		type QwythProfilePreference
+	} from '$lib/components/qwyth/theme/theme.store';
 	export let saveSettings: Function;
 	export let getModels: Function;
 
 	// General
 	let themes = ['dark', 'light', 'oled-dark'];
 	let selectedTheme = 'system';
+	let selectedQwythProfile: QwythProfilePreference = $qwythProfilePreference;
 
 	let languages: Awaited<ReturnType<typeof getLanguages>> = [];
 	let lang = $i18n.language;
@@ -219,6 +227,61 @@
 						<option value="her">🌷 Her</option>
 					{/if}
 				</SettingsSelect>
+			</UserSettingRow>
+
+			<UserSettingRow
+				label={$i18n.t('QwythDream Visual Profile')}
+				description={$i18n.t(
+					'Balance Ember & Midnight backdrop effects and illumination against device performance.'
+				)}
+			>
+				<SettingsSelect
+					bind:value={selectedQwythProfile}
+					ariaLabel={$i18n.t('QwythDream Visual Profile')}
+					placeholder={$i18n.t('Select visual profile')}
+					on:change={() => setQwythProfilePreference(selectedQwythProfile)}
+				>
+					<option value="auto">✨ {$i18n.t('Auto (Adaptive)')}</option>
+					<option value="lite">⚡ {$i18n.t('Lite (Low-power)')}</option>
+					<option value="standard">🌙 {$i18n.t('Standard')}</option>
+					<option value="cinematic">🔥 {$i18n.t('Cinematic')}</option>
+				</SettingsSelect>
+			</UserSettingRow>
+
+			<UserSettingRow
+				label={$i18n.t('QwythDream Release Banner')}
+				description={$i18n.t('Show the v0.13 release identity and live capability banner in chat.')}
+			>
+				<button
+					type="button"
+					class="px-2.5 py-1 text-xs rounded-lg border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition"
+					aria-pressed={$qwythThemeSettings.showReleaseBanner}
+					on:click={() =>
+						updateQwythThemeSettings({
+							showReleaseBanner: !$qwythThemeSettings.showReleaseBanner
+						})}
+				>
+					{$qwythThemeSettings.showReleaseBanner ? $i18n.t('On') : $i18n.t('Off')}
+				</button>
+			</UserSettingRow>
+
+			<UserSettingRow
+				label={$i18n.t('Warm Response Typography')}
+				description={$i18n.t(
+					'Use Ember & Midnight response orange (#F59A36) for assistant prose in dark mode.'
+				)}
+			>
+				<button
+					type="button"
+					class="px-2.5 py-1 text-xs rounded-lg border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition"
+					aria-pressed={$qwythThemeSettings.warmResponseText}
+					on:click={() =>
+						updateQwythThemeSettings({
+							warmResponseText: !$qwythThemeSettings.warmResponseText
+						})}
+				>
+					{$qwythThemeSettings.warmResponseText ? $i18n.t('Ember Orange') : $i18n.t('Neutral Warm')}
+				</button>
 			</UserSettingRow>
 
 			<UserSettingRow

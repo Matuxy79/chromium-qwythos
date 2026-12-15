@@ -84,6 +84,7 @@
 	import NotificationToast from '$lib/components/NotificationToast.svelte';
 	import GuestActivityToast from '$lib/components/common/GuestActivityToast.svelte';
 	import ReleaseIntro from '$lib/components/common/ReleaseIntro.svelte';
+	import QwythThemeProvider from '$lib/components/qwyth/theme/QwythThemeProvider.svelte';
 	import AppSidebar from '$lib/components/app/AppSidebar.svelte';
 	import SyncStatsModal from '$lib/components/chat/Settings/SyncStatsModal.svelte';
 	import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
@@ -1189,12 +1190,16 @@
 
 				// QwythDream Byte 13 launch intro: once per version, for every
 				// signed-in role (admin, user, guest).
-				const cfg = get(config);
-				if (
-					cfg?.version &&
-					localStorage.getItem('qwythos.intro.dismissed') !== cfg.version
-				) {
-					showReleaseIntro = true;
+				try {
+					const cfg = get(config);
+					if (
+						cfg?.version &&
+						localStorage.getItem('qwythos.intro.dismissed') !== cfg.version
+					) {
+						showReleaseIntro = true;
+					}
+				} catch {
+					// Ignore partitioned storage access errors.
 				}
 			} else {
 				$socket?.off('events', chatEventHandler);
@@ -1437,6 +1442,8 @@
 {#if showReleaseIntro}
 	<ReleaseIntro show version={$config?.version ?? ''} on:dismiss={dismissReleaseIntro} />
 {/if}
+
+<QwythThemeProvider />
 
 <Toaster
 	theme={$theme.includes('dark')

@@ -103,6 +103,11 @@
 	import ValvesModal from '../workspace/common/ValvesModal.svelte';
 	import Note from '../icons/Note.svelte';
 	import { goto } from '$app/navigation';
+	import QwythSurface from '$lib/components/qwyth/surfaces/QwythSurface.svelte';
+	import {
+		deriveComposerSurfaceState,
+		updateQwythRuntime
+	} from '$lib/components/qwyth/runtime/runtime.store';
 	import InputModal from '../common/InputModal.svelte';
 	import Expand from '../icons/Expand.svelte';
 	import QueuedMessageItem from './MessageInput/QueuedMessageItem.svelte';
@@ -125,6 +130,14 @@
 
 	export let autoScroll = false;
 	export let generating = false;
+	let composerFocused = false;
+	$: composerSurfaceState = deriveComposerSurfaceState({
+		generating: Boolean(generating || (taskIds ?? []).length > 0),
+		imageGenerationEnabled,
+		codeInterpreterEnabled,
+		focused: composerFocused
+	});
+	$: updateQwythRuntime({ composerFocused });
 	export let uploadPending = false;
 
 	export let atSelectedModel: Model | undefined = undefined;
@@ -1567,10 +1580,22 @@
 						{/if}
 
 						<div
+							class="w-full"
+							on:focusin={() => {
+								composerFocused = true;
+							}}
+							on:focusout={() => {
+								composerFocused = false;
+							}}
+						>
+						<QwythSurface
 							id="message-input-container"
-							class="flex-1 flex flex-col relative w-full shadow-lg rounded-3xl border qwyth-surface-2 {$temporaryChatEnabled
-								? 'border-dashed border-gray-100 dark:border-gray-800 hover:border-gray-200 focus-within:border-gray-200 hover:dark:border-gray-700 focus-within:dark:border-gray-700'
-								: ' border-gray-100/30 dark:border-gray-850/30 hover:border-gray-200 focus-within:border-gray-100 hover:dark:border-gray-800 focus-within:dark:border-gray-800'}  transition px-0.5 bg-white/5 dark:bg-gray-500/5 backdrop-blur-sm dark:text-gray-100"
+							variant="composer"
+							state={composerSurfaceState}
+							ornaments={true}
+							sideAnchors={true}
+							className="flex-1 flex flex-col w-full {$temporaryChatEnabled ? '!border-dashed' : ''}"
+							contentClassName="px-1.5 pt-0.5 dark:text-gray-100"
 							dir={$settings?.chatDirection ?? 'auto'}
 						>
 							{#if atSelectedModel !== undefined}
@@ -1747,7 +1772,7 @@
 															navigator.maxTouchPoints > 0 ||
 															navigator.msMaxTouchPoints > 0
 														)}
-													placeholder={placeholder ? placeholder : $i18n.t('Send a Message')}
+													placeholder={placeholder ? placeholder : $i18n.t('Send a Message to Qwythos v0.13...')}
 													largeTextAsFile={($settings?.largeTextAsFile ?? false) && !shiftKey}
 													autocomplete={$config?.features?.enable_autocomplete_generation &&
 														($settings?.promptAutocomplete ?? false)}
@@ -2432,6 +2457,7 @@
 									{/if}
 								</div>
 							</div>
+						</QwythSurface>
 						</div>
 
 						{#if $config?.license_metadata?.input_footer}
