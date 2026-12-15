@@ -57,7 +57,8 @@ at `/ws`, plus routers (all from `routers/`):
 - Guest mode: `guest` `/api/v1/guest` — stateless HMAC-signed sessions
   (`utils/guest.py`) that reuse the admin's OpenRouter key for a fixed number
   of prompts (`GUEST_PROMPT_LIMIT`, default 3) keyed by `sha256(ip|ua)`, with
-  tools and chat persistence disabled. Off unless `ENABLE_GUEST=true`.
+  tools and chat persistence disabled. **On by default**; disable with
+  `ENABLE_GUEST=false` (env wins when set; `guest.enable` in DB otherwise).
 - Fork-era features: `channels`, `notes`, `memories`, `automations`,
   `calendar`, `terminals`, `skills`, `analytics`, `notifications`
   (routers present as of 2026-11-30: analytics audio auths automations calendar

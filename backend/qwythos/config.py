@@ -49,6 +49,10 @@ async def seed_registered_defaults():
     await Config.repair_flattened_dict_configs()
     await Config.seed_defaults(DEFAULT_CONFIG)
 
+    # Guest mode: env var wins when explicitly set; otherwise repair (once)
+    # a stale `false` seeded by the earlier off-by-default build.
+    await sync_guest_config()
+
     # Sync API keys from environment variables on every startup (for Railway/deployments)
     await sync_env_to_config()
 
@@ -101,9 +105,25 @@ API_KEY_BACKUP_KEYS = (
 )
 
 
+async def sync_guest_config() -> None:
+    """Resolve guest.enable from the environment, or repair a stale default.
+
+    - ``ENABLE_GUEST`` set in the environment: always wins (Railway-friendly).
+    - Unset: leave the stored value alone so an admin toggle persists — except
+      once, to lift a ``false`` that was seeded by the earlier off-by-default
+      build. The marker key guarantees this repair runs at most one time.
+    """
+    raw = os.getenv('ENABLE_GUEST')
+    if raw is not None:
+        await Config.upsert({'guest.enable': raw.strip().lower() == 'true'})
+        return
+
+    if not await Config.get('guest.default_applied'):
+        await Config.upsert({'guest.enable': ENABLE_GUEST, 'guest.default_applied': True})
+
+
 async def sync_env_to_config() -> None:
     """Force-sync critical API keys from environment variables into the database.
-
     This runs on EVERY startup when FORCE_ENV_CONFIG is enabled. It overrides
     DB values with env var values, ensuring API keys survive database wipes on
     ephemeral deployments (Railway without a volume, etc.).
@@ -2438,9 +2458,10 @@ CONTEXT_COMPACTION_PROMPT_TEMPLATE = os.getenv('CONTEXT_COMPACTION_PROMPT_TEMPLA
 ####################################
 # A guest is a stateless, non-DB session that can chat with the same
 # OpenRouter key the admin uses, but only for a handful of prompts.
-# Off by default; the owner flips it on when they are ready to share.
+# On by default so the sign-in page shows the entry point; set
+# ENABLE_GUEST=false to hide it.
 
-ENABLE_GUEST = os.getenv('ENABLE_GUEST', 'False').lower() == 'true'
+ENABLE_GUEST = os.getenv('ENABLE_GUEST', 'True').lower() == 'true'
 
 # How many prompts a single browser fingerprint may send in the window.
 GUEST_PROMPT_LIMIT = max(1, int(os.getenv('GUEST_PROMPT_LIMIT', '3')))

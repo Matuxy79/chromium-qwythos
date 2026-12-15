@@ -51,6 +51,7 @@ from qwythos.config import (
     # Admin
     ENABLE_ADMIN_CHAT_ACCESS,
     ENABLE_ADMIN_EXPORT,
+    ENABLE_GUEST,
     ENABLE_ONEDRIVE_BUSINESS,
     ENABLE_ONEDRIVE_PERSONAL,
     # OpenAI
@@ -2380,7 +2381,7 @@ async def get_app_config(request: Request):
             'enable_login_form': config.get('ui.enable_login_form'),
             'enable_websocket': ENABLE_WEBSOCKET_SUPPORT,
             # Guest browsing is public: the sign-in page shows the entry point.
-            'enable_guest': config.get('guest.enable', False),
+            'enable_guest': config.get('guest.enable', ENABLE_GUEST),
             'guest_prompt_limit': config.get('guest.prompt_limit', 3),
             'guest_contact_email': config.get('guest.contact_email'),
             # --- Authenticated: only consumed by logged-in frontend ---

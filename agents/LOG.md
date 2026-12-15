@@ -1,5 +1,11 @@
 # Agent activity log
 
+## 2026-12-14 (follow-up) — Guest mode visible by default + click-flow/socket fixes
+
+- **Why the button was missing.** `ENABLE_GUEST` defaulted to `False` and `seed_defaults` had already persisted `guest.enable=false` in the DB, so flipping the module default alone would not have re-enabled it. Fixes in `config.py`: default is now `True`; new `sync_guest_config()` runs in `seed_registered_defaults()` — an explicit `ENABLE_GUEST` env var always wins (upserted each boot, Railway-friendly), otherwise a **one-time repair** (marker key `guest.default_applied`) lifts the stale `false`; after that the DB value is authoritative so an admin toggle persists. `/api/config` falls back to `ENABLE_GUEST` when the key is missing; `routers/guest.py` `_guest_enabled()` now reads `Config.get('guest.enable', ENABLE_GUEST)` so the router and the config endpoint agree.
+- **Click-flow fix (auth page).** SvelteKit does not re-run the root layout `onMount` on client-side navigation, so storing only localStorage left `$user` null and `(app)/+layout.svelte` bounced the guest back to `/auth`. `guestSignInHandler` now mirrors `setSessionUser()`: sets the guest stores + a synthetic `$user` (role `guest`), forces temporary chat, and emits `user-join` with `{auth:{guest_token}}` on the already-connected socket before `goto('/')`.
+- **Streaming fix (socket).** `get_event_emitter` targets room `user:{user_id}`; the guest socket only joined `guest:<sid>`, so guests would never have received stream events. `_join_guest_socket` now also joins `user:guest:<sid>` — exclusive per session because the id embeds a random sid; channel rooms are still never joined.
+
 ## 2026-12-14 — Guest mode: stateless chat on the admin's OpenRouter key (3 prompts)
 
 - **Sign-in entry.** `src/routes/auth/+page.svelte` renders a "Continue as guest" button under the main form when `config.features.enable_guest` is true. It calls `POST /api/v1/guest/session`, stores `guest_session`/`guest_limit`/`guest_used` in localStorage, and navigates home. No JWT is stored.

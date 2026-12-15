@@ -19,7 +19,14 @@
 	import { createGuestSession } from '$lib/apis/guest';
 
 	import { WEBUI_BASE_URL } from '$lib/constants';
-	import { WEBUI_NAME, config, user, socket } from '$lib/stores';
+	import { WEBUI_NAME, config, user, socket, temporaryChatEnabled } from '$lib/stores';
+	import {
+		isGuest,
+		guestSession,
+		guestUsed,
+		guestLimit,
+		guestContactEmail
+	} from '$lib/stores/guest';
 
 	import { generateInitialsImage, getUserTimezone } from '$lib/utils';
 
@@ -169,10 +176,41 @@
 				return;
 			}
 
+			const limit = session.limit ?? 3;
+			const used = Math.max(0, limit - (session.remaining ?? limit));
+			const contact = $config?.features?.guest_contact_email ?? 'matuxynhoj@gmail.com';
+
 			localStorage.setItem('guest_session', session.token);
-			localStorage.setItem('guest_limit', String(session.limit ?? 3));
-			localStorage.setItem('guest_used', String((session.limit ?? 3) - (session.remaining ?? 0)));
+			localStorage.setItem('guest_limit', String(limit));
+			localStorage.setItem('guest_used', String(used));
 			localStorage.removeItem('token');
+
+			// SvelteKit does not re-run the root layout's onMount on client-side
+			// navigation, so set the session stores here — mirroring
+			// setSessionUser() — otherwise (app)/+layout.svelte sees no user
+			// and bounces straight back to /auth.
+			isGuest.set(true);
+			guestSession.set(session.token);
+			guestLimit.set(limit);
+			guestUsed.set(used);
+			guestContactEmail.set(contact);
+			temporaryChatEnabled.set(true);
+			await user.set({
+				id: 'guest',
+				email: contact,
+				name: 'Guest',
+				role: 'guest',
+				profile_image_url: '/static/favicon.png',
+				permissions: {}
+			});
+
+			// The socket connected at boot without credentials; authenticate the
+			// existing connection as a guest (same pattern as user-join on sign-in).
+			try {
+				$socket?.emit('user-join', { auth: { guest_token: session.token } });
+			} catch (error) {
+				console.warn('Failed to join the guest socket session:', error);
+			}
 
 			await goto('/', { replaceState: true });
 		} finally {

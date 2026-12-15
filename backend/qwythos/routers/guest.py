@@ -28,10 +28,12 @@ router = APIRouter()
 session_mint_rate_limiter = RateLimiter(redis_client=get_redis_client(), limit=10, window=60)
 
 
-def _guest_enabled() -> bool:
+async def _guest_enabled() -> bool:
+    """Guest mode switch: stored config first, env default as fallback."""
     from qwythos.config import ENABLE_GUEST
+    from qwythos.models.config import Config
 
-    return bool(ENABLE_GUEST)
+    return bool(await Config.get('guest.enable', ENABLE_GUEST))
 
 
 def _limit_and_contact() -> tuple[int, str]:
@@ -43,7 +45,7 @@ def _limit_and_contact() -> tuple[int, str]:
 @router.get('/config')
 async def get_guest_config():
     """Public guest flags consumed by the sign-in page before auth."""
-    enabled = _guest_enabled()
+    enabled = await _guest_enabled()
     limit, contact = _limit_and_contact()
     return {
         'enabled': enabled,
@@ -54,7 +56,7 @@ async def get_guest_config():
 
 @router.post('/session')
 async def create_guest_session(request: Request):
-    if not _guest_enabled():
+    if not await _guest_enabled():
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail='Guest mode is disabled')
 
     fingerprint = client_fingerprint(request)

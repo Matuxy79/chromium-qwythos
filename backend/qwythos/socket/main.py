@@ -392,7 +392,13 @@ async def connect(sid, environ, auth):
 
 
 async def _join_guest_socket(sid, guest_session):
-    """Register a guest socket in its own room only — never user/channel rooms."""
+    """Register a guest socket in its own rooms — never channel rooms.
+
+    ``user:<id>`` is required because ``get_event_emitter`` targets that room
+    for chat streaming events; the id embeds a random per-session id, so the
+    room is exclusive to this guest. ``guest:<sid>`` is kept for any future
+    guest-targeted broadcast.
+    """
     user = build_guest_user(guest_session)
     socket_user = {
         **user.model_dump(
@@ -409,6 +415,7 @@ async def _join_guest_socket(sid, guest_session):
     SESSION_POOL[sid] = socket_user
     await sio.save_session(sid, {'user': socket_user, 'guest': True})
     await sio.enter_room(sid, f'guest:{guest_session.session_id}')
+    await sio.enter_room(sid, f'user:{user.id}')
     return user
 
 
