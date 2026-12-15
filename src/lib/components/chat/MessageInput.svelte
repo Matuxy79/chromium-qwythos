@@ -1294,7 +1294,9 @@
 
 		window.setTimeout(() => {
 			const chatInput = document.getElementById('chat-input');
-			chatInput?.focus();
+			// Focusing on mount must not scroll the pane (the folder page opened
+			// a few pixels down, tucking the folder title under the banner).
+			chatInput?.focus({ preventScroll: true });
 		}, 0);
 
 		window.addEventListener('keydown', onKeyDown);

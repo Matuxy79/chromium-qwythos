@@ -18,7 +18,8 @@
   full-message repaint per frame) are static; the constellation's no-blur /
   still-behind-conversation rules apply to `(pointer: coarse)` too (tablet was
   937px wide, outside the old ≤800px query); governor stops its rAF loop at
-  `static`. Removed redundant `includeAssets` (duplicate precache URLs).
+  `static`. Composer's mount focus uses `preventScroll` (the user's iPhone
+  folder page opened a few px down with the title under the banner). Removed redundant `includeAssets` (duplicate precache URLs).
 - **Verified by:** Svelte compile of every changed component; `npx vitest run`
   29/29; headless-Chrome layout measurement above; `npx vite build`.
 - **Not verified:** frame rates on real devices. Nothing here guarantees 60fps on
