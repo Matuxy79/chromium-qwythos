@@ -1,5 +1,11 @@
 # Agent activity log
 
+## 2026-12-14 (follow-up 2) — Guests bypass the pending overlay + admin guest-activity toast
+
+- **Root cause of the "Account Activation Pending" screen for guests.** `(app)/+layout.svelte`'s *template* guard (`{#if !['user', 'admin'].includes($user?.role)}` → `<AccountPending />`) still excluded `guest` even though the `onMount` guard had been fixed. Guests now render the real chat UI; the upstream pending overlay remains only for genuinely `pending` accounts.
+- **Fun admin notification.** `socket/main.py` gains `emit_guest_activity(data)`: resolves admin ids via `Users.get_users(filter={'roles': ['admin']})` and emits `guest:activity` to their `user:{id}` rooms. Emitted on guest session mint (`routers/guest.py`, action `session`) and on each guest prompt dispatch (`main.py`, action `prompt` with model + used/limit/remaining). Never includes guest prompt content. Failures are swallowed so an offline admin never blocks a guest.
+- **Admin UI.** New `src/lib/components/common/GuestActivityToast.svelte` (Wyvern-styled: "A wild guest appears!" / "Guest prompt N/3"). Root `+layout.svelte` registers a `guest:activity` socket listener and shows the toast via `toast.custom(..., {unstyled: true})`, admin-role-gated client-side as well as server-side.
+
 ## 2026-12-14 (follow-up) — Guest mode visible by default + click-flow/socket fixes
 
 - **Why the button was missing.** `ENABLE_GUEST` defaulted to `False` and `seed_defaults` had already persisted `guest.enable=false` in the DB, so flipping the module default alone would not have re-enabled it. Fixes in `config.py`: default is now `True`; new `sync_guest_config()` runs in `seed_registered_defaults()` — an explicit `ENABLE_GUEST` env var always wins (upserted each boot, Railway-friendly), otherwise a **one-time repair** (marker key `guest.default_applied`) lifts the stale `false`; after that the DB value is authoritative so an admin toggle persists. `/api/config` falls back to `ENABLE_GUEST` when the key is missing; `routers/guest.py` `_guest_enabled()` now reads `Config.get('guest.enable', ENABLE_GUEST)` so the router and the config endpoint agree.

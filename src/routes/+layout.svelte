@@ -9,6 +9,7 @@
 	});
 
 	import { onMount, tick, setContext, onDestroy } from 'svelte';
+	import { get } from 'svelte/store';
 	import {
 		config,
 		user,
@@ -81,6 +82,7 @@
 	import { setTextScale } from '$lib/utils/text-scale';
 
 	import NotificationToast from '$lib/components/NotificationToast.svelte';
+	import GuestActivityToast from '$lib/components/common/GuestActivityToast.svelte';
 	import AppSidebar from '$lib/components/app/AppSidebar.svelte';
 	import SyncStatsModal from '$lib/components/chat/Settings/SyncStatsModal.svelte';
 	import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
@@ -201,6 +203,19 @@
 
 		_socket.on('connect_error', (err) => {
 			console.log('connect_error', err);
+		});
+
+		// Fun admin heads-up: the server emits this to admin rooms when a guest
+		// starts a session or sends a prompt. Payload never includes content.
+		_socket.on('guest:activity', (data) => {
+			if (get(user)?.role !== 'admin') {
+				return;
+			}
+			toast.custom(GuestActivityToast, {
+				componentProps: data ?? {},
+				duration: 7000,
+				unstyled: true
+			});
 		});
 
 		let hasConnectedOnce = false;

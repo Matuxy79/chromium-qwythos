@@ -86,8 +86,17 @@ async def create_guest_session(request: Request):
     session_id = uuid.uuid4().hex
     token = sign_guest_session(session_id=session_id, fingerprint=fingerprint, issued_at=int(time.time()))
     limit, contact = _limit_and_contact()
+    remaining = limiter.remaining(fingerprint)
 
-    response = {'token': token, 'limit': limit, 'remaining': limiter.remaining(fingerprint)}
+    # Fun heads-up to the admin: someone just walked into the lair.
+    try:
+        from qwythos.socket.main import emit_guest_activity
+
+        await emit_guest_activity({'action': 'session', 'limit': limit, 'remaining': remaining})
+    except Exception:
+        pass  # never block a guest session because the admin is offline
+
+    response = {'token': token, 'limit': limit, 'remaining': remaining}
     from fastapi.responses import JSONResponse
 
     return JSONResponse(

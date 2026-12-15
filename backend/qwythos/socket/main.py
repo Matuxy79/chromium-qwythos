@@ -307,6 +307,20 @@ async def emit_to_users(event: str, data: dict, user_ids: list[str]):
         log.debug(f'Failed to emit event {event} to users {user_ids}: {e}')
 
 
+async def emit_guest_activity(data: dict) -> None:
+    """Fun heads-up for admins: a guest is using the Wyvern.
+
+    Targeted at admin user rooms only; never includes guest prompt content.
+    """
+    try:
+        result = await Users.get_users(filter={'roles': ['admin']})
+        admin_ids = [admin.id for admin in (result.get('users') or [])]
+        if admin_ids:
+            await emit_to_users('guest:activity', data, admin_ids)
+    except Exception as e:
+        log.debug(f'Failed to emit guest activity to admins: {e}')
+
+
 async def enter_room_for_users(room: str, user_ids: list[str]):
     """
     Make all sessions of a user join a specific room.

@@ -1902,7 +1902,25 @@ async def chat_completion(
         try:
             from qwythos.utils.guest import get_guest_prompt_limiter
 
-            get_guest_prompt_limiter().register(guest_fingerprint)
+            guest_limiter = get_guest_prompt_limiter()
+            remaining = guest_limiter.register(guest_fingerprint)
+
+            # Fun heads-up to the admin: a guest just used the Wyvern.
+            # Model + allowance only — never the guest's prompt content.
+            try:
+                from qwythos.socket.main import emit_guest_activity
+
+                await emit_guest_activity(
+                    {
+                        'action': 'prompt',
+                        'model': form_data.get('model'),
+                        'used': guest_limiter.used(guest_fingerprint),
+                        'limit': guest_limiter.limit,
+                        'remaining': remaining,
+                    }
+                )
+            except Exception:
+                pass
         except Exception:
             log.exception('Failed to record guest prompt allowance')
 
