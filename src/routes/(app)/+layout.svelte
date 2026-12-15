@@ -94,7 +94,9 @@
 	onMount(() => {
 		const viewport = window.visualViewport;
 		if (!viewport) return;
-		const mobileScreen = window.matchMedia('(max-width: 1023px) and (pointer: coarse)');
+		// Touch-first screens of any width: an iPad in landscape is wider than
+		// every phone breakpoint but its keyboard pans the page all the same.
+		const touchScreen = window.matchMedia('(pointer: coarse)');
 		const root = document.documentElement;
 		let frame = 0;
 		// Tallest visible height seen at the current width: the keyboard-closed
@@ -111,7 +113,7 @@
 		};
 		const updateViewport = () => {
 			frame = 0;
-			if (!mobileScreen.matches) {
+			if (!touchScreen.matches) {
 				mobileViewportHeight = null;
 				setKeyboardOpen(false);
 				return;
@@ -143,7 +145,7 @@
 		updateViewport();
 		viewport.addEventListener('resize', scheduleUpdate);
 		viewport.addEventListener('scroll', scheduleUpdate);
-		mobileScreen.addEventListener('change', scheduleUpdate);
+		touchScreen.addEventListener('change', scheduleUpdate);
 		// Some keyboards dismiss without a viewport resize settling first.
 		document.addEventListener('focusout', scheduleUpdate);
 		return () => {
@@ -152,7 +154,7 @@
 			document.removeEventListener('focusout', scheduleUpdate);
 			viewport.removeEventListener('resize', scheduleUpdate);
 			viewport.removeEventListener('scroll', scheduleUpdate);
-			mobileScreen.removeEventListener('change', scheduleUpdate);
+			touchScreen.removeEventListener('change', scheduleUpdate);
 		};
 	});
 

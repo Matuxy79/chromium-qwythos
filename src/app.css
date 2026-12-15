@@ -29,6 +29,16 @@
 	--qwyth-copper: #9a3400;
 	--qwyth-muted: #b58b65;
 	--qwyth-placeholder: #8ea0bf;
+
+	/* Safe-area insets: status bar, notch / Dynamic Island, home indicator.
+	 * app.html sets viewport-fit=cover with a black-translucent status bar, so
+	 * a home-screen web app is drawn underneath them — on iPads too, whose
+	 * tablet/desktop layout is wider than every phone media query. 0 on desktop
+	 * browsers and inside Safari's own toolbars. Edge chrome (headers, the
+	 * sidebar rail, side panes) adds these to its own padding, e.g.
+	 * pt-[calc(var(--safe-top)+0.5rem)]. */
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* Layer-2 midnight surface with an ember frame. Unlayered CSS on purpose:
@@ -92,6 +102,27 @@ html {
 	font-size: calc(1rem * var(--app-text-scale, 1));
 }
 
+/*
+ * Insurance for an iPad running as a home-screen app. The iPhone floor below
+ * exists because a header once sat under the clock while env() read 0
+ * (agents/LOG.md, 2026-11-21) — unconfirmed on a device either way. 24px is
+ * the iPad status bar, so this changes nothing when env() is right. The
+ * height test keeps it off iPhones in landscape, which have no status bar.
+ */
+@media (display-mode: standalone) and (min-width: 768px) and (min-height: 700px) {
+	@supports (-webkit-touch-callout: none) {
+		:root {
+			--safe-top: max(env(safe-area-inset-top, 0px), 24px);
+		}
+	}
+}
+
+/* The open sidebar is fixed to the viewport, so no header inset reaches it. */
+.mobile-sidebar-content {
+	padding-top: var(--safe-top);
+	padding-bottom: var(--safe-bottom);
+}
+
 @media (max-width: 768px), (max-width: 1023px) and (pointer: coarse) {
 	.app {
 		box-sizing: border-box;
@@ -117,28 +148,33 @@ html {
 		max-height: min(24rem, calc(var(--app-visible-height, 100dvh) * 0.3));
 	}
 
-	/*
-	 * iOS draws the page under the status bar (viewport-fit=cover with
-	 * black-translucent). env() is always defined on iOS and reports 0 when iOS
-	 * sees no top inset, so an env() fallback never applies. Keep a floor that
-	 * clears the status bar, the notch and the Dynamic Island.
-	 */
+	#messages-container {
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-y: contain;
+	}
+}
+
+/*
+ * Phone layout only — the JS `mobile` store's width < 768. iOS draws the page
+ * under the status bar (viewport-fit=cover with black-translucent). env() is
+ * always defined on iOS and reports 0 when iOS sees no top inset, so an env()
+ * fallback never applies. Keep a floor that clears the status bar, the notch
+ * and the Dynamic Island. It overrides the header's own pt-[…--safe-top…].
+ * Wider layouts on iOS (iPads; big iPhones in landscape, which have no status
+ * bar) get the exact inset from --safe-top: a 60px floor there is dead space.
+ */
+@media (max-width: 767.98px) {
 	@supports (-webkit-touch-callout: none) {
 		.ios-safe-top,
 		.mobile-sidebar-content {
 			padding-top: max(env(safe-area-inset-top, 0px), 3.75rem);
 		}
 	}
+}
 
-	.mobile-sidebar-content {
-		padding-bottom: env(safe-area-inset-bottom, 0px);
-	}
-
-	#messages-container {
-		-webkit-overflow-scrolling: touch;
-		overscroll-behavior-y: contain;
-	}
-
+/* Touch-first screens of any width: phones, tablets, and iPads in landscape,
+ * which are wider than the width queries above. */
+@media (pointer: coarse) {
 	/* The app shell is sized to the visible viewport and never scrolls itself;
 	 * only inner panes do. Without this, a drag that starts on the header or
 	 * banner rubber-bands the whole document on iOS — the shell bounces and the

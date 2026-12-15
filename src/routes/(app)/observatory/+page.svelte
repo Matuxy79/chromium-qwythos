@@ -155,7 +155,7 @@
 		? 'md:max-w-[calc(100%-var(--sidebar-width))]'
 		: 'md:max-w-[calc(100%-42px)]'}"
 >
-	<nav class="ios-safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 px-4 pt-2 pb-1 select-none">
+	<nav class="ios-safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 px-4 pt-[calc(var(--safe-top)+0.5rem)] pb-1 select-none">
 		<div class="flex items-center gap-1.5">
 			{#if $mobile}<MobileSidebarToggle />{/if}
 			<span class="px-1 text-sm font-medium text-gray-900 dark:text-gray-100">Model Observatory</span>

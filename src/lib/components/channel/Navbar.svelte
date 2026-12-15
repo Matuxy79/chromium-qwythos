@@ -53,7 +53,7 @@
 <PinnedMessagesModal bind:show={showChannelPinnedMessagesModal} {channel} {onPin} />
 <ChannelInfoModal bind:show={showChannelInfoModal} {channel} {onUpdate} />
 <nav
-	class="ios-safe-top sticky top-0 z-30 w-full px-1.5 py-1 -mb-8 flex items-center drag-region flex flex-col"
+	class="ios-safe-top sticky top-0 z-30 w-full px-1.5 pt-[calc(var(--safe-top)+0.25rem)] pb-1 -mb-8 flex items-center drag-region flex flex-col"
 >
 	<div
 		id="navbar-bg-gradient-to-b"

@@ -69,7 +69,7 @@
 				show = false;
 			}}
 		>
-			<div class=" h-screen max-h-dvh flex flex-col">
+			<div class=" h-screen max-h-dvh flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
 				<slot />
 			</div>
 		</Drawer>
@@ -97,7 +97,7 @@
 		{#if show}
 			<div class="flex max-h-full min-h-full">
 				<div
-					class="w-full bg-white dark:bg-gray-900 z-40 pointer-events-auto overflow-hidden scrollbar-hidden flex flex-col"
+					class="w-full bg-white dark:bg-gray-900 z-40 pointer-events-auto overflow-hidden scrollbar-hidden flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)]"
 				>
 					<slot />
 				</div>

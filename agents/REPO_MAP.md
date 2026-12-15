@@ -160,8 +160,22 @@ defaults. Only "wyvern" hit in code: `src/routes/auth/+page.svelte`.
 ## Mobile shell & standby (added 2026-12-14)
 
 - `(app)/+layout.svelte` sizes `.app` to `visualViewport.height` on coarse
-  pointers and calls `scrollTo(0, 0)` when iOS leaves a keyboard pan behind
-  (that pan stranded the header/banner under the status bar).
+  pointers of any width (iPads in landscape included) and calls `scrollTo(0, 0)`
+  when iOS leaves a keyboard pan behind (that pan stranded the header/banner
+  under the status bar).
+- **Safe areas (status bar, home indicator):** `app.css` defines `--safe-top` /
+  `--safe-bottom` from `env(safe-area-inset-*)` (0 on desktop and inside
+  Safari's toolbars). Chrome on a screen edge adds them to its own padding at
+  every width: `pt-[calc(var(--safe-top)+0.5rem)]` on page navs, the chat navbar
+  and the collapsed sidebar rail; `pt-[var(--safe-top)]` / `pb-[var(--safe-bottom)]`
+  on the Controls and Notes side panes and their drawers and the image preview
+  bar; `.mobile-sidebar-content` for the open (fixed) sidebar. Phones (< 768px,
+  the JS `mobile` store) keep the iOS `max(env, 3.75rem)` floor on `.ios-safe-top`
+  / `.mobile-sidebar-content`, which overrides those utilities; an iPad
+  home-screen app gets a 24px floor on `--safe-top`. New top-edge chrome must use
+  `--safe-top`, or it sits under the iPad clock and battery.
+  **Trap:** don't pad `.app` itself instead — most pages are
+  `h-screen max-h-[100dvh]` and would overflow the padded shell, losing their bottom.
 - `renderGovernor.ts` ignores the frame that carries a sleep gap (≥250 ms), takes
   no samples for 3 s after resume / bfcache restore, and counts long tasks only
   inside the 2 s window. Its promote path (light → full) is inert in practice —

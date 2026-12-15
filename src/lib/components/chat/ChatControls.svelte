@@ -321,7 +321,7 @@
 			onClose={() => showControls.set(false)}
 			className="min-h-[100dvh] !bg-white dark:!bg-gray-850"
 		>
-			<div class="h-[100dvh] flex flex-col">
+			<div class="h-[100dvh] flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
 				{#if $showCallOverlay}
 					<div
 						class="h-full max-h-[100dvh] bg-white text-gray-700 dark:bg-black dark:text-gray-300 flex justify-center"
@@ -476,7 +476,7 @@
 			if (paneReady) showControls.set(false);
 		}}
 		collapsible={true}
-		class="z-10 bg-white dark:bg-gray-900"
+		class="z-10 bg-white dark:bg-gray-900 pt-[var(--safe-top)] pb-[var(--safe-bottom)]"
 	>
 		{#if $showControls}
 			<div class="flex max-h-full min-h-full">

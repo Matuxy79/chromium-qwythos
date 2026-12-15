@@ -896,7 +896,7 @@
 
 {#if !$mobile && !$showSidebar}
 	<div
-		class="hidden md:flex w-[42px] shrink-0 py-1 px-1 flex-col justify-between text-gray-700 dark:text-gray-300 hover:bg-gray-50/30 dark:hover:bg-gray-800/30 h-full z-10 transition-all border-e-[0.5px] border-gray-50 dark:border-gray-850/30"
+		class="hidden md:flex w-[42px] shrink-0 pt-[calc(var(--safe-top)+0.25rem)] pb-[calc(var(--safe-bottom)+0.25rem)] px-1 flex-col justify-between text-gray-700 dark:text-gray-300 hover:bg-gray-50/30 dark:hover:bg-gray-800/30 h-full z-10 transition-all border-e-[0.5px] border-gray-50 dark:border-gray-850/30"
 		id="sidebar"
 		role="navigation"
 		aria-label={$i18n.t('Chat history')}

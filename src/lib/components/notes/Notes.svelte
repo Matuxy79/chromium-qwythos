@@ -370,7 +370,7 @@
 			</div>
 		</DeleteConfirmDialog>
 
-		<div class="ios-safe-top flex items-center gap-0.5 md:gap-1 mb-1">
+		<div class="ios-safe-top pt-[var(--safe-top)] flex items-center gap-0.5 md:gap-1 mb-1">
 			{#if $mobile}
 				<div class="{$showSidebar ? 'md:hidden' : ''} flex flex-none items-center">
 					<MobileSidebarToggle />
