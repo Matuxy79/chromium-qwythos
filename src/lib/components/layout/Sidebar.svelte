@@ -33,7 +33,8 @@
 		registerFolderRefreshHandler,
 		setAllChatsRead,
 		setChatActive,
-		setChatReadAt
+		setChatReadAt,
+		initializeEmptyChatList
 	} from '$lib/stores/chatList';
 	import { onMount, getContext, tick, onDestroy } from 'svelte';
 
@@ -310,6 +311,15 @@
 	};
 
 	const initChatList = async () => {
+		// Guests are stateless: no chats, tags, folders, or notes to fetch.
+		// Seed an empty list so the section never shows "Loading...".
+		if ($user?.role === 'guest') {
+			initializeEmptyChatList();
+			allChatsLoaded = true;
+			chatListReady = true;
+			return;
+		}
+
 		// Reset pagination variables
 		console.log('initChatList');
 		allChatsLoaded = false;

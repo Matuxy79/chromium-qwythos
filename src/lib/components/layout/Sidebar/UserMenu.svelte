@@ -8,6 +8,7 @@
 	import { getSessionUser, userSignOut } from '$lib/apis/auths';
 
 	import { showSettings, mobile, showSidebar, user, config, settings } from '$lib/stores';
+	import { resetGuest } from '$lib/stores/guest';
 
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
 
@@ -594,12 +595,32 @@
 				class="flex h-[1.6875rem] items-center gap-2 rounded-xl px-2 text-[13px] w-full hover:bg-gray-50/40 dark:hover:bg-gray-800/40 transition cursor-pointer select-none"
 				type="button"
 				on:click={async () => {
-					const res = await userSignOut();
-					user.set(null);
-					localStorage.removeItem('token');
-
-					location.href = res?.redirect_url ?? '/auth';
 					show = false;
+
+					// Stateless guests have nothing to revoke server-side. Clear the
+					// local guest envelope — otherwise the root layout re-establishes
+					// the guest session on the next load and "sign out" appears to do
+					// nothing (the auth page bounces straight back into the app).
+					const guestKeys = ['guest_session', 'guest_limit', 'guest_used', 'guest_blocked'];
+					if (localStorage.getItem('guest_session')) {
+						guestKeys.forEach((key) => localStorage.removeItem(key));
+						resetGuest();
+						await user.set(null);
+						sessionStorage.clear();
+						location.href = '/auth';
+						return;
+					}
+
+					const res = await userSignOut().catch((error) => {
+						console.error(error);
+						return null;
+					});
+					await user.set(null);
+					localStorage.removeItem('token');
+					// Never let stale guest state shadow a real sign-in.
+					guestKeys.forEach((key) => localStorage.removeItem(key));
+					resetGuest();
+					location.href = res?.redirect_url ?? '/auth';
 				}}
 			>
 				<div class="self-center">

@@ -42,6 +42,7 @@
 		chatId,
 		chats
 	} from '$lib/stores';
+	import { initializeEmptyChatList } from '$lib/stores/chatList';
 
 	import Sidebar from '$lib/components/layout/Sidebar.svelte';
 	// SettingsModal statically pulls in all 16 admin panels, which made it ~600KB
@@ -312,6 +313,16 @@
 		// per-user settings, tool servers, and banners (all 401 for guests).
 		if (isGuestRole) {
 			await setModels().catch((e) => console.error('Failed to load guest models:', e));
+
+			// Guests have no saved chats; seed an empty list so the sidebar
+			// never waits on a chat-list request it cannot make.
+			initializeEmptyChatList();
+			selectedTerminalId.set(null);
+
+			await tick();
+			// `loaded` gates the router slot — without it the app shell stays
+			// on the boot spinner forever.
+			loaded = true;
 			return;
 		}
 

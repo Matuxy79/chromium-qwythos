@@ -36,12 +36,29 @@ export const refreshChatList = async (
 	paginationReady = false;
 	loadingNextPage = false;
 
-	const [nextChats, nextPinnedChats] = await Promise.all([
-		getChatList(token, 1) as Promise<ChatListItem[]>,
-		options.refreshPinned && !options.clearPinned
-			? (getPinnedChatList(token) as Promise<ChatListItem[]>)
-			: Promise.resolve(undefined as ChatListItem[] | undefined)
-	]);
+	let nextChats: ChatListItem[];
+	let nextPinnedChats: ChatListItem[] | undefined;
+	try {
+		[nextChats, nextPinnedChats] = await Promise.all([
+			getChatList(token, 1) as Promise<ChatListItem[]>,
+			options.refreshPinned && !options.clearPinned
+				? (getPinnedChatList(token) as Promise<ChatListItem[]>)
+				: Promise.resolve(undefined as ChatListItem[] | undefined)
+		]);
+	} catch (error) {
+		// A failed fetch (guests have no chat API, expired sessions, outages)
+		// must never leave the sidebar on an infinite "Loading...". Seed an
+		// empty list and report the refresh as not accepted so callers skip
+		// their follow-up work (folders, etc.), exactly as a rejection would.
+		console.error('Failed to refresh chat list:', error);
+		if (generation === requestGeneration) {
+			chatsStore.set([]);
+			currentPage = 1;
+			allLoaded = true;
+			paginationReady = true;
+		}
+		return { accepted: false, allLoaded: true };
+	}
 
 	if (generation !== requestGeneration) {
 		return { accepted: false, allLoaded };
@@ -155,5 +172,17 @@ export const resetChatListState = () => {
 	allLoaded = false;
 	loadingNextPage = false;
 	chatsStore.set(null);
+	pinnedChatsStore.set([]);
+};
+
+// Guests are stateless and have no chat API: seed an empty list so the
+// sidebar renders an honest "no chats" instead of waiting forever.
+export const initializeEmptyChatList = () => {
+	requestGeneration += 1;
+	currentPage = 1;
+	paginationReady = true;
+	allLoaded = true;
+	loadingNextPage = false;
+	chatsStore.set([]);
 	pinnedChatsStore.set([]);
 };
