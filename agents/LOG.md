@@ -1,5 +1,14 @@
 # Agent activity log
 
+## 2026-12-14 — Default backend chat web search on
+
+- Chat requests with a session now default the backend `web_search` feature to on when the request omits it. Explicit on/off values, guest restrictions, explicit tool lists, server configuration, and user permissions remain authoritative; API requests without a chat session retain their existing behavior.
+- Verified `python test/test_chat_feature_defaults.py` (3 tests), `python test/test_tool_auto_mode.py` (7 tests), and `git diff --check`. The existing composer already sends an explicit search flag, so this default does not by itself diagnose a search provider failure or a stale running build.
+
+## 2026-12-14 (follow-up 5) — Guest avatar: colourful "Wyvern sigil" badge
+
+- Guests have no real profile image, so the sidebar user button and the user-menu header were fetching `/users/guest/profile/image` and showing the placeholder `user.png`. New `src/lib/components/common/GuestAvatar.svelte` renders a brand badge instead: a slowly rotating conic gradient ring (ember → rose → violet → cyan) with a soft outer glow, a dark glassy core with a top-left highlight, a sweeping light sheen, and a bold white "G" that scales with the container (`cqw` units, px fallback). Hover gives a slight scale/saturation pop; animations pause under `prefers-reduced-motion`. `Sidebar.svelte` (collapsed rail + expanded footer) and `Sidebar/UserMenu.svelte` (dropdown header) render it when `$user?.role === 'guest'`; real users keep the normal `<img>`.
+
 ## 2026-12-14 (follow-up 4) — Guest chat "Model not found" + broken avatars
 
 - **"Model not found" (root cause).** `access_control.check_model_access` raises `HTTPException(403, 'Model not found')` for any non-admin without DB grants — and `routers/openai.py::generate_chat_completion` calls it again *after* main.py's guest branch, so every guest chat died there (guests have no `AccessGrants` rows; with `model_info=None` it rejects all non-admins outright). The curated models in the guest selector are the admin's **base-model overrides** (workspace rows with `base_model_id is None` that share the base model's id and inherit its `urlIdx`), which correctly pass the guest eligibility filter but still trip that second access check. Fix: main.py's guest branch sets `request.state.bypass_filter = True` (server-side state only — never client-settable); the openai router already honors it, and guests remain restricted by the stricter OpenRouter-only eligibility gate that ran earlier.
@@ -443,3 +452,34 @@ Newest entries first. Format:
   row and the note editor header.
 - Not verified on a physical iPhone. Chromium does not run the iOS-only branch.
   The 3.75rem floor is a guess sized to clear the Dynamic Island status bar.
+
+## 2026-12-02 — OpenRouter web_search server tool as the default chat web search (Mistral Vibe)
+
+- Motivation: KNOWN_FAILURES.md documents live web search failing across all
+  models (ddgs rate limits on Railway IPs, `AIOHTTP_CLIENT_ALLOW_REDIRECTS=False`,
+  empty USER_AGENT, non-JS loader). Qwythos is OpenRouter-only, so web search now
+  runs on OpenRouter's side instead.
+- Change: in `routers/openai.py` `generate_chat_completion`, when the resolved
+  upstream connection is openrouter.ai and the outgoing payload contains the
+  builtin `search_web` function tool (which `get_builtin_tools` only injects when
+  web search is requested, permitted, and the model supports native tools), that
+  tool is swapped for OpenRouter's `openrouter:web_search` server tool
+  (`engine: auto` → native provider search for supported models, Exa fallback).
+  Pure swap logic lives in `utils/openrouter.py`
+  (`apply_openrouter_web_search_to_payload`); requests without `search_web`
+  (guests, non-tool models like Venice, explicit tool sets) keep the old
+  behavior, including the Tool Auto Mode fallback in middleware.
+- Config: `web.search.openrouter.enable` (default true), `.engine` (auto),
+  `.max_results` (5), `.max_uses` (5); env `WEB_SEARCH_OPENROUTER_*`; exposed in
+  Admin Settings > Web Search as a new "OpenRouter Web Search" section
+  (`src/lib/components/admin/Settings/WebSearch.svelte`); en-US strings added.
+- Citations: no new response handling needed — middleware already emits `source`
+  events from `url_citation` annotations for both streaming Chat Completions
+  deltas and Responses `response.output_item.done` events.
+- Tests: `test/test_openrouter_web_search.py` (10 tests, pure functions, pass).
+  `test_openrouter_credentials.py`, `test_tool_auto_mode.py`,
+  `test_auto_web_sources.py` still pass.
+- Not verified live: an actual OpenRouter round-trip (engine auto/native
+  behavior, annotation arrival on their chat-completions endpoint, Gemini
+  requiring `engine: native` under auto), and non-streaming Chat Completions
+  responses do not surface annotations as sources (only streaming paths do).

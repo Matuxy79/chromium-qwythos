@@ -51,6 +51,7 @@ from qwythos.utils.misc import (
 )
 from qwythos.utils.openrouter import (
     OPENROUTER_DEFAULT_BASE_URL,
+    apply_openrouter_web_search_to_payload,
     ensure_openrouter_openai_connection,
     get_resolved_openai_compatible,
     is_openrouter_url,
@@ -1377,6 +1378,38 @@ async def generate_chat_completion(
         )
 
     url, key, api_config = await get_openai_connection(idx)
+
+    # OpenRouter server-side web search: when the request carries Qwythos's
+    # builtin search_web tool (web search requested, permission checked, and
+    # the model supports native tools), swap it for OpenRouter's web_search
+    # server tool so the search executes on OpenRouter (native provider search
+    # or Exa) and citations come back as url_citation annotations. Requests
+    # without search_web — guests, non-tool models, explicit tool sets — are
+    # left untouched and keep the existing behavior.
+    if is_openrouter_url(url):
+        web_search_values = await Config.get_many(
+            'web.search.openrouter.enable',
+            'web.search.openrouter.engine',
+            'web.search.openrouter.max_results',
+            'web.search.openrouter.max_uses',
+        )
+        if web_search_values.get('web.search.openrouter.enable', True):
+            web_max_results = web_search_values.get('web.search.openrouter.max_results')
+            web_max_results = int(web_max_results) if web_max_results is not None else 5
+            web_max_uses = web_search_values.get('web.search.openrouter.max_uses')
+            web_max_uses = int(web_max_uses) if web_max_uses is not None else 5
+            payload, web_search_swapped = apply_openrouter_web_search_to_payload(
+                payload,
+                engine=web_search_values.get('web.search.openrouter.engine') or 'auto',
+                max_results=web_max_results,
+                max_uses=web_max_uses or None,
+            )
+            if web_search_swapped:
+                log.info(
+                    'OpenRouter web search: swapped builtin search_web for the '
+                    'openrouter:web_search server tool (model=%s)',
+                    payload.get('model'),
+                )
 
     prefix_id = api_config.get('prefix_id', None)
     payload['model'] = strip_provider_model_prefix(payload['model'], prefix_id)

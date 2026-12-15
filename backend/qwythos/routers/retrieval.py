@@ -341,6 +341,10 @@ RETRIEVAL_CONFIG_KEYS = {
     'WEB_SEARCH_CONCURRENT_REQUESTS': 'web.search.concurrent_requests',
     'WEB_SEARCH_DOMAIN_FILTER_LIST': 'web.search.domain.filter_list',
     'WEB_SEARCH_ENGINE': 'web.search.engine',
+    'WEB_SEARCH_OPENROUTER_ENABLE': 'web.search.openrouter.enable',
+    'WEB_SEARCH_OPENROUTER_ENGINE': 'web.search.openrouter.engine',
+    'WEB_SEARCH_OPENROUTER_MAX_RESULTS': 'web.search.openrouter.max_results',
+    'WEB_SEARCH_OPENROUTER_MAX_USES': 'web.search.openrouter.max_uses',
     'WEB_SEARCH_RESULT_COUNT': 'web.search.result_count',
     'WEB_SEARCH_TRUST_ENV': 'web.search.trust_env',
     'YACY_PASSWORD': 'web.search.yacy_password',
@@ -657,6 +661,10 @@ async def get_rag_config(request: Request, user=Depends(get_admin_user)):
             'ENABLE_WEB_SEARCH_CONFIRMATION': config.ENABLE_WEB_SEARCH_CONFIRMATION,
             'WEB_SEARCH_CONFIRMATION_CONTENT': config.WEB_SEARCH_CONFIRMATION_CONTENT,
             'WEB_SEARCH_ENGINE': config.WEB_SEARCH_ENGINE,
+            'WEB_SEARCH_OPENROUTER_ENABLE': config.WEB_SEARCH_OPENROUTER_ENABLE,
+            'WEB_SEARCH_OPENROUTER_ENGINE': config.WEB_SEARCH_OPENROUTER_ENGINE,
+            'WEB_SEARCH_OPENROUTER_MAX_RESULTS': config.WEB_SEARCH_OPENROUTER_MAX_RESULTS,
+            'WEB_SEARCH_OPENROUTER_MAX_USES': config.WEB_SEARCH_OPENROUTER_MAX_USES,
             'WEB_SEARCH_TRUST_ENV': config.WEB_SEARCH_TRUST_ENV,
             'WEB_SEARCH_RESULT_COUNT': config.WEB_SEARCH_RESULT_COUNT,
             'WEB_SEARCH_CONCURRENT_REQUESTS': config.WEB_SEARCH_CONCURRENT_REQUESTS,
@@ -736,6 +744,10 @@ class WebConfig(BaseModel):
     ENABLE_WEB_SEARCH_CONFIRMATION: bool | None = None
     WEB_SEARCH_CONFIRMATION_CONTENT: str | None = None
     WEB_SEARCH_ENGINE: str | None = None
+    WEB_SEARCH_OPENROUTER_ENABLE: bool | None = None
+    WEB_SEARCH_OPENROUTER_ENGINE: str | None = None
+    WEB_SEARCH_OPENROUTER_MAX_RESULTS: int | None = None
+    WEB_SEARCH_OPENROUTER_MAX_USES: int | None = None
     WEB_SEARCH_TRUST_ENV: bool | None = None
     WEB_SEARCH_RESULT_COUNT: int | None = None
     WEB_SEARCH_CONCURRENT_REQUESTS: int | None = None
@@ -1211,6 +1223,12 @@ async def update_rag_config(request: Request, form_data: ConfigForm, user=Depend
         config.ENABLE_WEB_SEARCH_CONFIRMATION = form_data.web.ENABLE_WEB_SEARCH_CONFIRMATION
         config.WEB_SEARCH_CONFIRMATION_CONTENT = form_data.web.WEB_SEARCH_CONFIRMATION_CONTENT
         config.WEB_SEARCH_ENGINE = form_data.web.WEB_SEARCH_ENGINE
+        config.WEB_SEARCH_OPENROUTER_ENABLE = form_data.web.WEB_SEARCH_OPENROUTER_ENABLE
+        config.WEB_SEARCH_OPENROUTER_ENGINE = form_data.web.WEB_SEARCH_OPENROUTER_ENGINE
+        if form_data.web.WEB_SEARCH_OPENROUTER_MAX_RESULTS is not None:
+            config.WEB_SEARCH_OPENROUTER_MAX_RESULTS = form_data.web.WEB_SEARCH_OPENROUTER_MAX_RESULTS
+        if form_data.web.WEB_SEARCH_OPENROUTER_MAX_USES is not None:
+            config.WEB_SEARCH_OPENROUTER_MAX_USES = form_data.web.WEB_SEARCH_OPENROUTER_MAX_USES
         config.WEB_SEARCH_TRUST_ENV = form_data.web.WEB_SEARCH_TRUST_ENV
         config.WEB_SEARCH_RESULT_COUNT = form_data.web.WEB_SEARCH_RESULT_COUNT
         config.WEB_SEARCH_CONCURRENT_REQUESTS = form_data.web.WEB_SEARCH_CONCURRENT_REQUESTS
@@ -1364,6 +1382,10 @@ async def update_rag_config(request: Request, form_data: ConfigForm, user=Depend
             'ENABLE_WEB_SEARCH_CONFIRMATION': config.ENABLE_WEB_SEARCH_CONFIRMATION,
             'WEB_SEARCH_CONFIRMATION_CONTENT': config.WEB_SEARCH_CONFIRMATION_CONTENT,
             'WEB_SEARCH_ENGINE': config.WEB_SEARCH_ENGINE,
+            'WEB_SEARCH_OPENROUTER_ENABLE': config.WEB_SEARCH_OPENROUTER_ENABLE,
+            'WEB_SEARCH_OPENROUTER_ENGINE': config.WEB_SEARCH_OPENROUTER_ENGINE,
+            'WEB_SEARCH_OPENROUTER_MAX_RESULTS': config.WEB_SEARCH_OPENROUTER_MAX_RESULTS,
+            'WEB_SEARCH_OPENROUTER_MAX_USES': config.WEB_SEARCH_OPENROUTER_MAX_USES,
             'WEB_SEARCH_TRUST_ENV': config.WEB_SEARCH_TRUST_ENV,
             'WEB_SEARCH_RESULT_COUNT': config.WEB_SEARCH_RESULT_COUNT,
             'WEB_SEARCH_CONCURRENT_REQUESTS': config.WEB_SEARCH_CONCURRENT_REQUESTS,

@@ -13,6 +13,7 @@
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
 
 	import Dropdown from '$lib/components/common/Dropdown.svelte';
+	import GuestAvatar from '$lib/components/common/GuestAvatar.svelte';
 	import DropdownMenu from '$lib/components/common/DropdownMenu.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import UserStatusModal from './UserStatusModal.svelte';
@@ -133,11 +134,15 @@
 						}}
 					>
 						<div class="self-center shrink-0 size-4.5 flex items-center justify-center">
-							<img
-								src={`${WEBUI_API_BASE_URL}/users/${$user.id}/profile/image`}
-								alt=""
-								class="size-4.5 rounded-full object-cover"
-							/>
+							{#if $user?.role === 'guest'}
+								<GuestAvatar className="size-4.5" />
+							{:else}
+								<img
+									src={`${WEBUI_API_BASE_URL}/users/${$user.id}/profile/image`}
+									alt=""
+									class="size-4.5 rounded-full object-cover"
+								/>
+							{/if}
 						</div>
 						<div class="self-center min-w-0 flex-1 truncate">{$user.name}</div>
 

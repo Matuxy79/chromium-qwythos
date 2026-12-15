@@ -2994,5 +2994,13 @@
 	"Your usage stats have been successfully synced.": "",
 	"YouTube": "",
 	"Youtube Language": "",
-	"Youtube Proxy URL": ""
+	"Youtube Proxy URL": "",
+	"OpenRouter Web Search": "OpenRouter Web Search",
+	"OpenRouter Server Tool": "OpenRouter Server Tool",
+	"Search with OpenRouter when chatting with an OpenRouter model, instead of the engine above. Citations come back with the reply.": "Search with OpenRouter when chatting with an OpenRouter model, instead of the engine above. Citations come back with the reply.",
+	"Auto uses the model provider's native search when available and falls back to Exa.": "Auto uses the model provider's native search when available and falls back to Exa.",
+	"Max Results per Search": "Max Results per Search",
+	"Maximum results returned per search call.": "Maximum results returned per search call.",
+	"Max Searches per Reply": "Max Searches per Reply",
+	"Caps how many searches the model may run in a single reply.": "Caps how many searches the model may run in a single reply."
 }

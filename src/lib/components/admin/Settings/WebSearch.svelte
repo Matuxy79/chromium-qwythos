@@ -1143,6 +1143,63 @@
 				</AdminSettingRow>
 			</AdminSettingSection>
 
+			<AdminSettingSection title={$i18n.t('OpenRouter Web Search')}>
+				<AdminSettingRow
+					label={$i18n.t('OpenRouter Server Tool')}
+					description={$i18n.t(
+						'Search with OpenRouter when chatting with an OpenRouter model, instead of the engine above. Citations come back with the reply.'
+					)}
+					let:labelId
+				>
+					<Switch bind:state={webConfig.WEB_SEARCH_OPENROUTER_ENABLE} ariaLabelledbyId={labelId} />
+				</AdminSettingRow>
+
+				{#if webConfig.WEB_SEARCH_OPENROUTER_ENABLE}
+					<AdminSettingRow
+						label={$i18n.t('Search Engine')}
+						description={$i18n.t(
+							'Auto uses the model provider\'s native search when available and falls back to Exa.'
+						)}
+					>
+						<SettingsSelect bind:value={webConfig.WEB_SEARCH_OPENROUTER_ENGINE}>
+							<option value="auto">Auto</option>
+							<option value="native">Native</option>
+							<option value="exa">Exa</option>
+						</SettingsSelect>
+					</AdminSettingRow>
+
+					<AdminSettingRow
+						label={$i18n.t('Max Results per Search')}
+						description={$i18n.t('Maximum results returned per search call.')}
+					>
+						<input
+							class={inputClass}
+							type="number"
+							min="1"
+							max="25"
+							placeholder="5"
+							bind:value={webConfig.WEB_SEARCH_OPENROUTER_MAX_RESULTS}
+							required
+						/>
+					</AdminSettingRow>
+
+					<AdminSettingRow
+						label={$i18n.t('Max Searches per Reply')}
+						description={$i18n.t('Caps how many searches the model may run in a single reply.')}
+					>
+						<input
+							class={inputClass}
+							type="number"
+							min="1"
+							max="30"
+							placeholder="5"
+							bind:value={webConfig.WEB_SEARCH_OPENROUTER_MAX_USES}
+							required
+						/>
+					</AdminSettingRow>
+				{/if}
+			</AdminSettingSection>
+
 			<AdminSettingSection title={$i18n.t('Loader')}>
 				<AdminSettingRow
 					label={$i18n.t('Web Loader Engine')}

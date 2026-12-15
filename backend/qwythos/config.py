@@ -1353,6 +1353,16 @@ BYPASS_WEB_SEARCH_WEB_LOADER = os.getenv('BYPASS_WEB_SEARCH_WEB_LOADER', 'False'
 
 WEB_SEARCH_RESULT_COUNT = int(os.getenv('WEB_SEARCH_RESULT_COUNT', '3'))
 
+# OpenRouter server-side web search: when a chat request would carry Qwythos's
+# builtin search_web tool (web search requested, permitted, model is tool
+# capable) and the upstream connection is openrouter.ai, that tool is swapped
+# for OpenRouter's web_search server tool. Only effective on OpenRouter
+# connections; the local search engine stays the fallback elsewhere.
+WEB_SEARCH_OPENROUTER_ENABLE = os.getenv('WEB_SEARCH_OPENROUTER_ENABLE', 'True').lower() == 'true'
+WEB_SEARCH_OPENROUTER_ENGINE = os.getenv('WEB_SEARCH_OPENROUTER_ENGINE', 'auto')
+WEB_SEARCH_OPENROUTER_MAX_RESULTS = int(os.getenv('WEB_SEARCH_OPENROUTER_MAX_RESULTS', '5'))
+WEB_SEARCH_OPENROUTER_MAX_USES = int(os.getenv('WEB_SEARCH_OPENROUTER_MAX_USES', '5'))
+
 
 try:
     web_search_domain_filter_list = json.loads(os.getenv('WEB_SEARCH_DOMAIN_FILTER_LIST', '[]'))
@@ -3219,6 +3229,10 @@ DEFAULT_CONFIG = {
     'web.search.confirmation.enable': ENABLE_WEB_SEARCH_CONFIRMATION,
     'web.search.confirmation.content': WEB_SEARCH_CONFIRMATION_CONTENT,
     'web.search.engine': WEB_SEARCH_ENGINE,
+    'web.search.openrouter.enable': WEB_SEARCH_OPENROUTER_ENABLE,
+    'web.search.openrouter.engine': WEB_SEARCH_OPENROUTER_ENGINE,
+    'web.search.openrouter.max_results': WEB_SEARCH_OPENROUTER_MAX_RESULTS,
+    'web.search.openrouter.max_uses': WEB_SEARCH_OPENROUTER_MAX_USES,
     'web.search.bypass_embedding_and_retrieval': BYPASS_WEB_SEARCH_EMBEDDING_AND_RETRIEVAL,
     'web.search.bypass_web_loader': BYPASS_WEB_SEARCH_WEB_LOADER,
     'web.search.result_count': WEB_SEARCH_RESULT_COUNT,

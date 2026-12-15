@@ -2276,6 +2276,14 @@ async def connect_mcp_server(
     return client, tool_specs
 
 
+def resolve_chat_features(features, metadata, user, payload_tools):
+    """Default web search on for chat sessions while honoring explicit choices."""
+    features = dict(features or {})
+    if metadata.get('session_id') and getattr(user, 'role', None) != 'guest' and payload_tools is None:
+        features.setdefault('web_search', True)
+    return features
+
+
 async def process_chat_payload(request, form_data, user, metadata, model):
     # Ensure chat_id is always a string — external API clients may omit it.
     if not isinstance(metadata.get('chat_id'), str):
@@ -2557,7 +2565,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         except Exception as e:
             raise Exception(f'{e}')
 
-    features = form_data.pop('features', None) or {}
+    features = resolve_chat_features(form_data.pop('features', None), metadata, user, payload_tools)
     extra_params['__features__'] = features
     if features:
         if 'voice' in features and features['voice']:

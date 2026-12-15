@@ -49,6 +49,99 @@ def with_openrouter_headers(headers: dict | None, url: str | None) -> dict:
     return merged
 
 
+# Server-side web search (https://openrouter.ai/docs → Server Tools).
+# OpenRouter executes the search itself (native provider search when the
+# model supports it, Exa otherwise) and returns url_citation annotations,
+# so Qwythos's own search/loader stack is bypassed entirely.
+OPENROUTER_WEB_SEARCH_TOOL_TYPE = 'openrouter:web_search'
+BUILTIN_SEARCH_WEB_TOOL_NAME = 'search_web'
+OPENROUTER_WEB_SEARCH_ENGINES = ('auto', 'native', 'exa', 'firecrawl', 'parallel', 'perplexity')
+DEFAULT_WEB_SEARCH_MAX_RESULTS = 5
+DEFAULT_WEB_SEARCH_MAX_USES = 5
+
+
+def build_openrouter_web_search_tool(
+    *,
+    engine: str = 'auto',
+    max_results: int = DEFAULT_WEB_SEARCH_MAX_RESULTS,
+    max_uses: int | None = DEFAULT_WEB_SEARCH_MAX_USES,
+    max_total_results: int | None = None,
+    allowed_domains: list[str] | None = None,
+    excluded_domains: list[str] | None = None,
+) -> dict:
+    """Build the openrouter:web_search server tool spec for a tools array."""
+    parameters: dict[str, Any] = {'engine': engine if engine else 'auto'}
+    if max_results:
+        parameters['max_results'] = max_results
+    if max_uses:
+        parameters['max_uses'] = max_uses
+    if max_total_results:
+        parameters['max_total_results'] = max_total_results
+    if allowed_domains:
+        parameters['allowed_domains'] = allowed_domains
+    if excluded_domains:
+        parameters['excluded_domains'] = excluded_domains
+    return {'type': OPENROUTER_WEB_SEARCH_TOOL_TYPE, 'parameters': parameters}
+
+
+def _is_builtin_search_web_tool(tool: Any) -> bool:
+    return (
+        isinstance(tool, dict)
+        and tool.get('type') == 'function'
+        and isinstance(tool.get('function'), dict)
+        and tool['function'].get('name') == BUILTIN_SEARCH_WEB_TOOL_NAME
+    )
+
+
+def is_openrouter_web_search_tool(tool: Any) -> bool:
+    return isinstance(tool, dict) and tool.get('type') == OPENROUTER_WEB_SEARCH_TOOL_TYPE
+
+
+def apply_openrouter_web_search_to_payload(
+    payload: dict,
+    *,
+    engine: str = 'auto',
+    max_results: int = DEFAULT_WEB_SEARCH_MAX_RESULTS,
+    max_uses: int | None = DEFAULT_WEB_SEARCH_MAX_USES,
+    max_total_results: int | None = None,
+    allowed_domains: list[str] | None = None,
+    excluded_domains: list[str] | None = None,
+) -> tuple[dict, bool]:
+    """Swap Qwythos's builtin search_web tool for OpenRouter's server tool.
+
+    The builtin search_web spec doubles as the request signal: get_builtin_tools
+    only injects it when the user asked for web search, holds the
+    features.web_search permission, and the model supports native function
+    calling. When it reaches an OpenRouter connection, replace it so the search
+    runs on OpenRouter's side instead of the local DuckDuckGo/loader stack.
+
+    Returns (payload, swapped).
+    """
+    tools = payload.get('tools')
+    if not isinstance(tools, list) or not tools:
+        return payload, False
+
+    if any(is_openrouter_web_search_tool(tool) for tool in tools):
+        return payload, False
+
+    if not any(_is_builtin_search_web_tool(tool) for tool in tools):
+        return payload, False
+
+    remaining = [tool for tool in tools if not _is_builtin_search_web_tool(tool)]
+    remaining.append(
+        build_openrouter_web_search_tool(
+            engine=engine,
+            max_results=max_results,
+            max_uses=max_uses,
+            max_total_results=max_total_results,
+            allowed_domains=allowed_domains,
+            excluded_domains=excluded_domains,
+        )
+    )
+    payload['tools'] = remaining
+    return payload, True
+
+
 def is_placeholder_openai_credentials(url: str | None, key: str | None) -> bool:
     """True when the pair is the inherited api.openai.com + empty-key default."""
     if (key or '').strip():
