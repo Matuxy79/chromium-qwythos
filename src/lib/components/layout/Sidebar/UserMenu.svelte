@@ -606,7 +606,14 @@
 					// local guest envelope — otherwise the root layout re-establishes
 					// the guest session on the next load and "sign out" appears to do
 					// nothing (the auth page bounces straight back into the app).
-					const guestKeys = ['guest_session', 'guest_limit', 'guest_used', 'guest_blocked'];
+					const guestKeys = [
+						'guest_session',
+						'guest_limit',
+						'guest_used',
+						'guest_blocked',
+						'guest_reset_at',
+						'guest_window_seconds'
+					];
 					if (localStorage.getItem('guest_session')) {
 						guestKeys.forEach((key) => localStorage.removeItem(key));
 						resetGuest();

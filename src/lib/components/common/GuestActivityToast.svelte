@@ -2,18 +2,26 @@
 	// Fun admin heads-up: a guest is using the Wyvern. Rendered through
 	// svelte-sonner's toast.custom() — the socket payload (never guest prompt
 	// content) is passed in as componentProps by the root layout.
+	import { formatGuestCountdown } from '$lib/stores/guest';
+
 	export let action: string = 'session';
 	export let model: string = '';
 	export let used: number | null = null;
 	export let limit: number = 3;
 	export let remaining: number | null = null;
+	// Seconds until the guest's pass refills (prompt events only).
+	export let reset_in: number | null = null;
 
 	$: isPrompt = action === 'prompt';
 	$: title = isPrompt ? `Guest prompt ${used ?? '?'}/${limit}` : 'A wild guest appears!';
 	$: content = isPrompt
 		? `A guest just asked ${model || 'the Wyvern'} something.${
 				remaining === 0
-					? ' That was their last free message.'
+					? ` That was their last free message${
+							typeof reset_in === 'number'
+								? ` — their pass refills in ${formatGuestCountdown(reset_in * 1000)}.`
+								: '.'
+						}`
 					: ` ${remaining} free message${remaining === 1 ? '' : 's'} left.`
 			}`
 		: `Someone just wandered into the lair. ${limit} messages on the house.`;

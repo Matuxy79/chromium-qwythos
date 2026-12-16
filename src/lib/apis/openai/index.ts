@@ -344,9 +344,16 @@ export const generateOpenAIChatCompletion = async (
 		})
 		.catch((err) => {
 			error = err?.detail ?? err;
-			// Preserve the guest limit signal so the Chat UI can show the popup.
+			// Preserve the guest limit signal, and the pass fields that come with
+			// it (used, limit, reset_in), so the Chat UI can show the popup with
+			// its countdown.
 			if (err?.code === 'guest_limit' || err?.__status === 402) {
-				error = { ...(typeof error === 'object' ? error : { detail: error }), code: 'guest_limit', __status: 402 };
+				error = {
+					...(err && typeof err === 'object' ? err : {}),
+					...(typeof error === 'object' ? error : { detail: error }),
+					code: 'guest_limit',
+					__status: 402
+				};
 			}
 			return null;
 		});

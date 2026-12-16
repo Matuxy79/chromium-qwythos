@@ -41,9 +41,9 @@
 	import {
 		isGuest,
 		guestSession,
-		guestUsed,
-		guestLimit,
-		guestContactEmail
+		guestContactEmail,
+		restoreGuestPass,
+		syncGuestStatus
 	} from '$lib/stores/guest';
 	import { refreshChatList } from '$lib/stores/chatList';
 	import { startFrameGovernor } from '$lib/runtime/renderGovernor';
@@ -1312,14 +1312,15 @@
 					// Stateless guest: synthesize a non-DB session user so the app
 					// shell renders like the normal admin experience. The server
 					// remains the authority on the prompt allowance.
-					const limit = Number(localStorage.guest_limit ?? 3) || 3;
-					const used = Number(localStorage.guest_used ?? 0) || 0;
 					const contact = backendConfig?.features?.guest_contact_email ?? 'matuxynhoj@gmail.com';
 
 					isGuest.set(true);
 					guestSession.set(localStorage.guest_session);
-					guestLimit.set(limit);
-					guestUsed.set(used);
+					// The saved guest pass (refilled locally if its timer ran out
+					// while the tab was closed), then the server's word on it —
+					// count and refill time — without holding up boot.
+					restoreGuestPass();
+					syncGuestStatus({ force: true });
 					guestContactEmail.set(contact);
 					temporaryChatEnabled.set(true);
 

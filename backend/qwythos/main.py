@@ -60,6 +60,7 @@ from qwythos.config import (
     FRONTEND_BUILD_DIR,
     GOOGLE_DRIVE_API_KEY,
     GOOGLE_DRIVE_CLIENT_ID,
+    GUEST_WINDOW_SECONDS,
     IFRAME_CSP,
     OAUTH_PROVIDERS,
     ONEDRIVE_CLIENT_ID_BUSINESS,
@@ -1202,18 +1203,18 @@ async def chat_completion(
         )
 
         guest_fingerprint = client_fingerprint(request)
-        limiter = get_guest_prompt_limiter()
-        if limiter.used(guest_fingerprint) >= limiter.limit:
-            from qwythos.config import GUEST_CONTACT_EMAIL, GUEST_PROMPT_LIMIT
+        guest_pass = get_guest_prompt_limiter().status(guest_fingerprint)
+        if guest_pass['remaining'] <= 0:
+            from qwythos.config import GUEST_CONTACT_EMAIL
 
+            # reset_in tells the client when the pass refills.
             return JSONResponse(
                 status_code=402,
                 content={
                     'code': 'guest_limit',
                     'detail': 'Guest prompt limit reached',
                     'contact': GUEST_CONTACT_EMAIL,
-                    'limit': GUEST_PROMPT_LIMIT,
-                    'used': limiter.used(guest_fingerprint),
+                    **guest_pass,
                 },
             )
 
@@ -1916,13 +1917,15 @@ async def chat_completion(
             try:
                 from qwythos.socket.main import emit_guest_activity
 
+                guest_pass = guest_limiter.status(guest_fingerprint)
                 await emit_guest_activity(
                     {
                         'action': 'prompt',
                         'model': form_data.get('model'),
-                        'used': guest_limiter.used(guest_fingerprint),
-                        'limit': guest_limiter.limit,
+                        'used': guest_pass['used'],
+                        'limit': guest_pass['limit'],
                         'remaining': remaining,
+                        'reset_in': guest_pass['reset_in'],
                     }
                 )
             except Exception:
@@ -2413,6 +2416,8 @@ async def get_app_config(request: Request):
             # Guest browsing is public: the sign-in page shows the entry point.
             'enable_guest': config.get('guest.enable', ENABLE_GUEST),
             'guest_prompt_limit': config.get('guest.prompt_limit', 3),
+            # The pass length the ledger enforces (env), not the stored copy.
+            'guest_window_seconds': GUEST_WINDOW_SECONDS,
             'guest_contact_email': config.get('guest.contact_email'),
             # --- Authenticated: only consumed by logged-in frontend ---
             **(

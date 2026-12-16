@@ -1,9 +1,10 @@
 """Guest mode endpoints: mint a stateless session and report its allowance.
 
 A guest session is a signed token carrying a session id, a fingerprint and
-an issue time. The prompt allowance lives server-side, keyed by fingerprint,
-so the browser cannot widen it by clearing storage. See
-``qwythos/utils/guest.py`` for the envelope math.
+an issue time. The prompt allowance (a pass that opens with the first prompt
+and refills when it lapses) lives server-side, keyed by fingerprint, so the
+browser cannot widen it by clearing storage. See ``qwythos/utils/guest.py``
+for the envelope math and the pass ledger.
 """
 
 from __future__ import annotations
@@ -53,6 +54,7 @@ async def get_guest_config():
     return {
         'enabled': enabled,
         'prompt_limit': limit,
+        'window_seconds': get_guest_prompt_limiter().window_seconds,
         'contact_email': contact,
     }
 
@@ -70,26 +72,20 @@ async def create_guest_session(request: Request):
         )
 
     limiter = get_guest_prompt_limiter()
-    if limiter.used(fingerprint) >= limiter.limit:
-        # The visitor exhausted this browser's allowance in a previous
-        # session; issuing a fresh token would not grant more prompts.
-        # (Check via a side-effect-free count — never is_limited(), which
-        # increments the rolling window.)
-        limit, contact = _limit_and_contact()
+    guest_pass = limiter.status(fingerprint)
+    limit, contact = _limit_and_contact()
+    if guest_pass['remaining'] <= 0:
+        # The visitor used up this browser's pass in a previous session;
+        # issuing a fresh token would not grant more prompts. reset_in
+        # tells the sign-in page when the pass refills.
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail={
-                'code': 'guest_limit',
-                'contact': contact,
-                'limit': limit,
-                'used': limiter.used(fingerprint),
-            },
+            detail={'code': 'guest_limit', 'contact': contact, **guest_pass},
         )
 
     session_id = uuid.uuid4().hex
     token = sign_guest_session(session_id=session_id, fingerprint=fingerprint, issued_at=int(time.time()))
-    limit, contact = _limit_and_contact()
-    remaining = limiter.remaining(fingerprint)
+    remaining = guest_pass['remaining']
 
     # Fun heads-up to the admin: someone just walked into the lair.
     try:
@@ -99,7 +95,7 @@ async def create_guest_session(request: Request):
     except Exception:
         pass  # never block a guest session because the admin is offline
 
-    response = {'token': token, 'limit': limit, 'remaining': remaining}
+    response = {'token': token, **guest_pass}
     from qwythos.config import GUEST_TOKEN_LIFETIME_SECONDS
 
     # Avatar <img> requests are plain browser requests: no custom headers.
@@ -132,12 +128,13 @@ async def sign_out_guest_session():
 
 @router.get('/status')
 async def get_guest_status(request: Request, user: UserModel = Depends(get_guest_user)):
-    limiter = get_guest_prompt_limiter()
-    limit, contact = _limit_and_contact()
-    used = limiter.used(client_fingerprint(request))
-    return {
-        'used': used,
-        'limit': limit,
-        'remaining': max(0, limit - used),
-        'contact_email': contact,
-    }
+    """The guest's pass: used / limit / remaining, plus when it refills
+    (reset_in seconds, None until the first prompt opens a pass)."""
+    _, contact = _limit_and_contact()
+    return JSONResponse(
+        content={
+            **get_guest_prompt_limiter().status(client_fingerprint(request)),
+            'contact_email': contact,
+        },
+        headers={'Cache-Control': 'no-store'},
+    )

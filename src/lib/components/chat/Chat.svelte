@@ -51,7 +51,15 @@
 		showCouncil,
 		applyCouncilEvent
 	} from '$lib/stores';
-	import { isGuest, guestUsed, guestLimit } from '$lib/stores/guest';
+	import {
+		isGuest,
+		guestUsed,
+		guestLimit,
+		guestResetAt,
+		applyGuestPass,
+		recordGuestSend,
+		syncGuestStatus
+	} from '$lib/stores/guest';
 	import { refreshChatList, refreshFolderChatLists } from '$lib/stores/chatList';
 
 	import { WEBUI_API_BASE_URL, DEFAULT_ENABLED_CHAT_FEATURES } from '$lib/constants';
@@ -132,6 +140,7 @@
 	import EmbeddedChatHistoryDropdown from './EmbeddedChatHistoryDropdown.svelte';
 	import InputVariablesModal from './MessageInput/InputVariablesModal.svelte';
 	import QwythReleaseBanner from '$lib/components/qwyth/branding/QwythReleaseBanner.svelte';
+	import GuestPassBanner from '$lib/components/qwyth/branding/GuestPassBanner.svelte';
 	import { qwythThemeSettings } from '$lib/components/qwyth/theme/theme.store';
 	import {
 		deriveMessageSurfaceState,
@@ -2621,12 +2630,22 @@
 	//////////////////////////
 
 	const submitPrompt = async (inputContent, inputFiles) => {
-		// Guests get a fixed number of prompts per browser session. Block the
-		// send client-side once the allowance is gone, and surface the contact
-		// popup so they know how to reach the owner for more.
-		if ($isGuest && ($guestUsed >= $guestLimit || (typeof localStorage !== 'undefined' && localStorage.getItem('guest_blocked') === '1'))) {
-			showGuestLimitModal = true;
-			return;
+		// Guests get a pass of a few prompts that refills when its timer runs
+		// out. Block the send client-side once the pass is spent, and surface
+		// the contact popup (with the countdown) so they know what comes next.
+		if ($isGuest) {
+			// The timer ran out: the server has refilled the pass, so ask it
+			// before turning the guest away on a stale local count.
+			if ($guestResetAt && Date.now() >= $guestResetAt) {
+				await syncGuestStatus({ force: true });
+			}
+			if (
+				$guestUsed >= $guestLimit ||
+				(typeof localStorage !== 'undefined' && localStorage.getItem('guest_blocked') === '1')
+			) {
+				showGuestLimitModal = true;
+				return;
+			}
 		}
 
 		const _files = structuredClone(inputFiles);
@@ -3068,19 +3087,14 @@
 				);
 
 				// Guests spend one prompt per send. Mirror the server ledger locally
-				// and open the contact popup when the allowance is exhausted.
+				// (the first send starts the pass timer), then re-read the server's
+				// count and refill time; open the contact popup once the pass is spent.
 				if ($isGuest) {
-					const nextUsed = $guestUsed + 1;
-					guestUsed.set(nextUsed);
-					try {
-						localStorage.setItem('guest_used', String(nextUsed));
-						if (nextUsed >= $guestLimit) {
-							localStorage.setItem('guest_blocked', '1');
-							showGuestLimitModal = true;
-						}
-					} catch (e) {
-						console.warn('Failed to persist guest prompt usage:', e);
+					recordGuestSend();
+					if ($guestUsed >= $guestLimit) {
+						showGuestLimitModal = true;
 					}
+					syncGuestStatus({ force: true });
 				}
 			} finally {
 				if (chatEventEmitter) clearInterval(chatEventEmitter);
@@ -3347,9 +3361,13 @@
 		).catch(async (error) => {
 			console.log(error);
 
-			// Guest allowance exhausted server-side: open the contact popup and
-			// block further sends so the UI matches the server ledger.
+			// Guest allowance exhausted server-side: adopt the server's count and
+			// refill time, open the contact popup, and block further sends so the
+			// UI matches the server ledger.
 			if ($isGuest && (error?.code === 'guest_limit' || error?.__status === 402)) {
+				if (typeof error?.used === 'number') {
+					applyGuestPass(error);
+				}
 				try {
 					localStorage.setItem('guest_blocked', '1');
 				} catch (e) {}
@@ -4059,7 +4077,10 @@
 						{#if !embedded && !($selectedFolder?.meta?.background_image_url || $settings?.backgroundImageUrl || $config?.license_metadata?.background_image_url)}
 							<QwythosStackBackground conversation={!!history?.currentId} />
 						{/if}
-						{#if !embedded && $qwythThemeSettings.showReleaseBanner}
+						<!-- Guests see their Guest Pass here instead of the release banner
+						     (one banner, not two stacked on a phone); it carries their
+						     allowance, so it shows even when the release banner is off. -->
+						{#if !embedded && ($isGuest || $qwythThemeSettings.showReleaseBanner)}
 							<div
 								class="qwyth-banner-slot relative z-10 shrink-0 w-full px-3.5 pt-2 {$mobile
 									? ''
@@ -4067,17 +4088,21 @@
 									? 'max-w-full'
 									: 'max-w-[58rem]'} mx-auto"
 							>
-								<QwythReleaseBanner
-									version={$config?.version ?? '0.13.0'}
-									imagenEnabled={Boolean(
-										$config?.features?.enable_image_generation &&
-											($user?.role === 'admin' || $user?.permissions?.features?.image_generation)
-									)}
-									codeExecEnabled={Boolean(
-										$config?.features?.enable_code_interpreter &&
-											($user?.role === 'admin' || $user?.permissions?.features?.code_interpreter)
-									)}
-								/>
+								{#if $isGuest}
+									<GuestPassBanner />
+								{:else}
+									<QwythReleaseBanner
+										version={$config?.version ?? '0.13.0'}
+										imagenEnabled={Boolean(
+											$config?.features?.enable_image_generation &&
+												($user?.role === 'admin' || $user?.permissions?.features?.image_generation)
+										)}
+										codeExecEnabled={Boolean(
+											$config?.features?.enable_code_interpreter &&
+												($user?.role === 'admin' || $user?.permissions?.features?.code_interpreter)
+										)}
+									/>
+								{/if}
 							</div>
 						{/if}
 						{#if ($settings?.landingPageMode === 'chat' && !$selectedFolder) || createMessagesList(history, history.currentId).length > 0}

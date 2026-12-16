@@ -2703,8 +2703,9 @@ ENABLE_GUEST = os.getenv('ENABLE_GUEST', 'True').lower() == 'true'
 # How many prompts a single browser fingerprint may send in the window.
 GUEST_PROMPT_LIMIT = max(1, int(os.getenv('GUEST_PROMPT_LIMIT', '3')))
 
-# Rolling window (seconds) for the prompt ledger. Default: one day.
-GUEST_WINDOW_SECONDS = max(60, int(os.getenv('GUEST_WINDOW_SECONDS', str(24 * 60 * 60))))
+# Length (seconds) of a guest pass. The pass opens with a fingerprint's first
+# prompt; when it lapses the whole allowance comes back at once. Default: 4 hours.
+GUEST_WINDOW_SECONDS = max(60, int(os.getenv('GUEST_WINDOW_SECONDS', str(4 * 60 * 60))))
 
 # How long a minted guest session token stays valid (seconds).
 GUEST_TOKEN_LIFETIME_SECONDS = max(300, int(os.getenv('GUEST_TOKEN_LIFETIME_SECONDS', str(12 * 60 * 60))))

@@ -23,9 +23,10 @@
 	import {
 		isGuest,
 		guestSession,
-		guestUsed,
-		guestLimit,
-		guestContactEmail
+		guestContactEmail,
+		applyGuestPass,
+		formatGuestCountdown,
+		formatGuestWindow
 	} from '$lib/stores/guest';
 
 	import { generateInitialsImage, getUserTimezone } from '$lib/utils';
@@ -166,6 +167,21 @@
 		guestSubmitting = true;
 		try {
 			const session = await createGuestSession().catch((error) => {
+				if (error?.code === 'guest_limit') {
+					// This browser already spent its pass: say when it refills.
+					const contact = error?.contact ?? $config?.features?.guest_contact_email;
+					toast.error(
+						typeof error?.reset_in === 'number'
+							? $i18n.t(
+									'Your guest pass refills in {{time}}. Want more now? Write to the keeper: {{email}}',
+									{ time: formatGuestCountdown(error.reset_in * 1000), email: contact }
+								)
+							: $i18n.t("You've used this browser's guest messages. Write to the keeper: {{email}}", {
+									email: contact
+								})
+					);
+					return null;
+				}
 				const message =
 					typeof error === 'string' ? error : (error?.detail ?? 'Guest access is unavailable.');
 				toast.error(`${message}`);
@@ -176,14 +192,13 @@
 				return;
 			}
 
-			const limit = session.limit ?? 3;
-			const used = Math.max(0, limit - (session.remaining ?? limit));
 			const contact = $config?.features?.guest_contact_email ?? 'matuxynhoj@gmail.com';
 
 			localStorage.setItem('guest_session', session.token);
-			localStorage.setItem('guest_limit', String(limit));
-			localStorage.setItem('guest_used', String(used));
 			localStorage.removeItem('token');
+			// The server's pass: count, refill time, and (when messages are left)
+			// a cleared guest_blocked, so an old block cannot lock the composer.
+			applyGuestPass(session);
 
 			// SvelteKit does not re-run the root layout's onMount on client-side
 			// navigation, so set the session stores here — mirroring
@@ -191,8 +206,6 @@
 			// and bounces straight back to /auth.
 			isGuest.set(true);
 			guestSession.set(session.token);
-			guestLimit.set(limit);
-			guestUsed.set(used);
 			guestContactEmail.set(contact);
 			temporaryChatEnabled.set(true);
 			await user.set({
@@ -638,9 +651,16 @@
 												</button>
 												{#if $config?.features?.guest_prompt_limit}
 													<span class="chromium-auth__guest-note">
-														{$i18n.t('{{count}} messages, then say hello to the keeper', {
-															count: $config.features.guest_prompt_limit
-														})}
+														{#if $config?.features?.guest_window_seconds}
+															{$i18n.t('{{count}} messages every {{window}} — say hello to the keeper for more', {
+																count: $config.features.guest_prompt_limit,
+																window: formatGuestWindow($config.features.guest_window_seconds)
+															})}
+														{:else}
+															{$i18n.t('{{count}} messages, then say hello to the keeper', {
+																count: $config.features.guest_prompt_limit
+															})}
+														{/if}
 													</span>
 												{/if}
 											</div>

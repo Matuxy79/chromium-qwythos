@@ -210,28 +210,93 @@ def is_guest_user(user) -> bool:
 
 
 class GuestPromptLimiter:
-    """Rolling-window ledger of guest prompts keyed by fingerprint."""
+    """Guest pass ledger keyed by fingerprint.
 
-    def __init__(self):
-        from qwythos.config import GUEST_PROMPT_LIMIT, GUEST_WINDOW_SECONDS
-        from qwythos.utils.rate_limit import RateLimiter
-        from qwythos.utils.redis import get_redis_client
+    A pass opens with a fingerprint's first prompt and lasts ``window``
+    seconds. Every prompt inside it counts against ``limit``; when the pass
+    lapses the whole allowance comes back at once, so the UI can show a
+    single "resets in" countdown. Redis keeps the ledger when it is
+    configured (shared by every worker, survives restarts); otherwise, or
+    when a Redis call fails, an in-process dict does.
+    """
 
-        self._limiter = RateLimiter(
-            redis_client=get_redis_client(),
-            limit=GUEST_PROMPT_LIMIT,
-            window=GUEST_WINDOW_SECONDS,
-        )
+    def __init__(self, redis_client, limit: int, window: int):
+        self.r = redis_client
+        self.limit = limit
+        self.window = window
+        # Fallback ledger: fingerprint -> (pass opened at, prompts used).
+        self._memory: dict[str, tuple[int, int]] = {}
 
     @property
-    def limit(self) -> int:
-        return self._limiter.limit
+    def window_seconds(self) -> int:
+        return self.window
 
-    def _key(self, fingerprint: str) -> str:
-        return f'guest-prompt:{fingerprint}'
+    def _now(self) -> int:
+        return int(time.time())
+
+    def _redis_key(self, fingerprint: str) -> str:
+        from qwythos.env import REDIS_KEY_PREFIX
+
+        return f'{REDIS_KEY_PREFIX}:guest-pass:{fingerprint}'
+
+    def _state(self, fingerprint: str) -> tuple[int, int | None]:
+        """Prompts used in the open pass, and the unix time it lapses
+        (None when no pass is open)."""
+        if self.r is not None:
+            try:
+                return self._state_redis(fingerprint)
+            except Exception:
+                log.debug('Guest pass: Redis read failed, using memory', exc_info=True)
+        return self._state_memory(fingerprint)
+
+    def _state_redis(self, fingerprint: str) -> tuple[int, int | None]:
+        key = self._redis_key(fingerprint)
+        raw = self.r.get(key)
+        if raw is None:
+            return 0, None
+        ttl = int(self.r.ttl(key))
+        if ttl == -1:
+            # A pass with no expiry would block this guest forever.
+            self.r.expire(key, self.window)
+            ttl = self.window
+        if ttl < 0:  # lapsed between the two calls
+            return 0, None
+        return int(raw), self._now() + ttl
+
+    def _state_memory(self, fingerprint: str) -> tuple[int, int | None]:
+        entry = self._memory.get(fingerprint)
+        if entry is None:
+            return 0, None
+        opened_at, used = entry
+        reset_at = opened_at + self.window
+        if self._now() >= reset_at:
+            del self._memory[fingerprint]
+            return 0, None
+        return used, reset_at
+
+    def _register_redis(self, fingerprint: str) -> int:
+        key = self._redis_key(fingerprint)
+        # Open the pass and set its expiry in one step, then count: INCR
+        # keeps the TTL that SET NX EX gave the key.
+        self.r.set(key, 0, ex=self.window, nx=True)
+        used = int(self.r.incr(key))
+        if int(self.r.ttl(key)) == -1:
+            # The pass lapsed between SET and INCR, so INCR made a key with
+            # no expiry: this prompt opens the next pass.
+            self.r.expire(key, self.window)
+        return used
+
+    def _register_memory(self, fingerprint: str) -> int:
+        now = self._now()
+        lapsed = [fp for fp, (opened_at, _) in self._memory.items() if now >= opened_at + self.window]
+        for fp in lapsed:
+            del self._memory[fp]
+        opened_at, used = self._memory.get(fingerprint, (now, 0))
+        self._memory[fingerprint] = (opened_at, used + 1)
+        return used + 1
 
     def used(self, fingerprint: str) -> int:
-        return self._limiter.get_count(self._key(fingerprint))
+        return self._state(fingerprint)[0]
 
     def remaining(self, fingerprint: str) -> int:
         return max(0, self.limit - self.used(fingerprint))
@@ -239,12 +304,32 @@ class GuestPromptLimiter:
     def is_limited(self, fingerprint: str) -> bool:
         return self.used(fingerprint) >= self.limit
 
+    def reset_at(self, fingerprint: str) -> int | None:
+        """Unix time the open pass lapses, or None when no pass is open."""
+        return self._state(fingerprint)[1]
+
+    def status(self, fingerprint: str) -> dict:
+        """Allowance snapshot for API payloads. ``reset_in`` is seconds from
+        now, so a client whose clock is off still counts down correctly."""
+        used, reset_at = self._state(fingerprint)
+        return {
+            'used': used,
+            'limit': self.limit,
+            'remaining': max(0, self.limit - used),
+            'window_seconds': self.window,
+            'reset_at': reset_at,
+            'reset_in': max(0, reset_at - self._now()) if reset_at is not None else None,
+        }
+
     def register(self, fingerprint: str) -> int:
-        """Record one prompt and return the remaining allowance afterwards."""
-        # RateLimiter.is_limited increments the current bucket as a side
-        # effect; record through it so the window bookkeeping matches.
-        self._limiter.is_limited(self._key(fingerprint))
-        return self.remaining(fingerprint)
+        """Record one prompt, opening a pass if none is open, and return the
+        remaining allowance afterwards."""
+        if self.r is not None:
+            try:
+                return max(0, self.limit - self._register_redis(fingerprint))
+            except Exception:
+                log.debug('Guest pass: Redis write failed, using memory', exc_info=True)
+        return max(0, self.limit - self._register_memory(fingerprint))
 
 
 _limiter_singleton: GuestPromptLimiter | None = None
@@ -253,7 +338,14 @@ _limiter_singleton: GuestPromptLimiter | None = None
 def get_guest_prompt_limiter() -> GuestPromptLimiter:
     global _limiter_singleton
     if _limiter_singleton is None:
-        _limiter_singleton = GuestPromptLimiter()
+        from qwythos.config import GUEST_PROMPT_LIMIT, GUEST_WINDOW_SECONDS
+        from qwythos.utils.redis import get_redis_client
+
+        _limiter_singleton = GuestPromptLimiter(
+            redis_client=get_redis_client(),
+            limit=GUEST_PROMPT_LIMIT,
+            window=GUEST_WINDOW_SECONDS,
+        )
     return _limiter_singleton
 
 
