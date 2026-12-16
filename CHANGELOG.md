@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Guest Pass: messages refill every 4 hours.** A guest's allowance (3 messages by default) is now a pass that opens with their first message and refills all at once 4 hours later (`GUEST_WINDOW_SECONDS`; it used to be a rolling 24-hour window). Guests see a Guest Pass banner in place of the release banner showing messages left and a live "resets in" countdown. Once the pass is spent it reads "Out of guest messages · fresh pass in …" with a link to write to the keeper. The out-of-messages popup counts down too and closes itself when the pass refills. The sign-in page states the allowance ("3 messages every 4 hours") and tells a returning guest whose pass is spent when it refills.
 - **Default model is now `bytedance-seed/seed-2-1-turbo`** (Seed 2.1 Turbo) for new chats, replacing Venice: Uncensored — a cost-efficient workhorse. Existing installations still on the old default are upgraded once on startup; explicit model choices are preserved.
 
 ## [0.12.2] - 2026-08-25

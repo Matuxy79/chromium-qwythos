@@ -1,5 +1,57 @@
 # Agent activity log
 
+## 2026-12-16 (follow-up) — Guest Pass: 4-hour refill, banner + popup countdown (Claude Code)
+
+- **Ask:** a plan drafted with Cline — the 3-message guest limit should reset
+  after 4 hours, with a "Guest Pass" banner and a countdown in the limit popup
+  (user picked "Both").
+- **Ledger semantics changed (deliberately, vs. the plan's rolling
+  `RateLimiter.reset_at`).** `GuestPromptLimiter` is now a fixed *pass*: it opens
+  with a fingerprint's first prompt and the whole allowance comes back at once
+  when it lapses, so "resets in" is one honest number. Rolling buckets returned
+  one slot at a time and had no single reset moment. Storage: Redis key
+  `{REDIS_KEY_PREFIX}:guest-pass:<fp>` (`SET NX EX` then `INCR`, TTL repaired if
+  missing) with an in-process dict fallback, also used when a Redis call
+  throws. The old `ratelimit:guest-prompt:*` buckets are ignored, so every guest
+  got a fresh pass on deploy. `GUEST_WINDOW_SECONDS` default 24h → **4h**; a
+  `GUEST_WINDOW_SECONDS` env var on Railway still wins.
+- **API.** `limiter.status(fp)` → `{used, limit, remaining, window_seconds,
+  reset_at, reset_in}` (`reset_in` = seconds, `None` until the first prompt) is
+  spread into `/guest/session` (200 and 402 detail), `/guest/status`
+  (`no-store`) and main.py's 402 `guest_limit`. `/guest/config` adds
+  `window_seconds`; public `/api/config` adds `guest_window_seconds` (the env
+  constant). The admin `guest:activity` prompt event carries `reset_in`.
+- **Trap:** the persisted `guest.window_seconds` / `guest.prompt_limit` config
+  rows are *not* what the ledger enforces (it reads the env constants);
+  `/api/config`'s `guest_prompt_limit` still reads the stored row.
+- **Frontend.** `stores/guest.ts`: `guestResetAt` is a *local* deadline built
+  from `reset_in` (immune to a skewed device clock); `applyGuestPass` adopts any
+  server payload and mirrors localStorage (`guest_reset_at`,
+  `guest_window_seconds`; `guest_blocked` follows used ≥ limit);
+  `restoreGuestPass` refills locally on boot if the timer ran out while closed;
+  `recordGuestSend` starts the timer on the first send; `syncGuestStatus`
+  (forced on boot / after each send / in the send gate when the timer is due;
+  unforced retries back off 10 s → 5 min); `guestNow` ticks every 15 s and on
+  `visibilitychange`. `GuestPassBanner` (qwyth/branding) replaces the release
+  banner for guests, even with the banner setting off, and folds with the
+  keyboard like it. Idle: pips + "N of M left" + "Resets in 2h 41m". Spent:
+  `error` surface + "Fresh pass in …" + mailto. `GuestLimitModal` counts down
+  and closes itself when the pass refills. The sign-in page shows "3 messages
+  every 4 hours" and the refill time on a 402. `generateOpenAIChatCompletion`
+  now keeps the 402 payload fields (it used to drop all but `detail`).
+- **History:** the user committed and pushed my in-progress tree as `ce7ec40`
+  (on top of `3c4a0cd`, the guest "Model not found" fix — both now on
+  `origin/main`). A follow-up commit adds `src/lib/stores/guest.test.ts`,
+  guest fields on the `Config` type, the banner's `QwythSurfaceState` typing,
+  and these docs.
+- **Verified by:** `python test/test_guest.py -v` 27/27 (18 new: pass
+  behaviour on both ledgers via a FakeRedis + clock, TTL repair, Redis-failure
+  fallback). Note that `python -m unittest test.test_guest` collides with the
+  stdlib `test` package. Also `npx vitest run` (10 new store tests);
+  `svelte-check` (no new non-`$i18n` errors in touched files); `npx vite build`.
+- **Not verified:** against a real Redis (FakeRedis only); the banner on
+  physical phones/tablets; live behaviour until the deploy is checked.
+
 ## 2026-12-16 — Guest prompts "stuck streaming"; iPad status-bar clearance (Claude Code)
 
 - **Guest prompts never answered (root cause, reproduced live).** A Node probe

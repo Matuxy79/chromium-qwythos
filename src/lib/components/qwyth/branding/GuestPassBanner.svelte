@@ -5,7 +5,7 @@
 	import { getContext } from 'svelte';
 	import QwythSurface from '../surfaces/QwythSurface.svelte';
 	import QwythInsignia from './QwythInsignia.svelte';
-	import { qwythRuntime } from '../runtime/runtime.store';
+	import { qwythRuntime, type QwythSurfaceState } from '../runtime/runtime.store';
 	import {
 		guestUsed,
 		guestLimit,
@@ -41,6 +41,7 @@
 		syncGuestStatus();
 	}
 
+	let bannerState: QwythSurfaceState = 'idle';
 	$: bannerState = exhausted ? 'error' : $qwythRuntime.streaming ? 'streaming' : 'idle';
 
 	$: timerTitle = due

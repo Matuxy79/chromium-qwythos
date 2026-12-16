@@ -55,9 +55,15 @@ at `/ws`, plus routers (all from `routers/`):
   `openrouter.api_key` on GET/POST `/openai/config`), `pipelines`, `models`
 - Core: `auths`, `users`, `groups`, `chats`, `folders`, `files`, `configs`, `utils`
 - Guest mode: `guest` `/api/v1/guest` — stateless HMAC-signed sessions
-  (`utils/guest.py`) that reuse the admin's OpenRouter key for a fixed number
-  of prompts (`GUEST_PROMPT_LIMIT`, default 3) keyed by `sha256(ip|ua)`, with
-  tools and chat persistence disabled. **On by default**; disable with
+  (`utils/guest.py`) that reuse the admin's OpenRouter key for a *guest pass*
+  of `GUEST_PROMPT_LIMIT` prompts (default 3). The pass opens with the first
+  prompt and refills all at once after `GUEST_WINDOW_SECONDS` (default 4h).
+  It is keyed by `sha256(ip|ua)` (Redis `guest-pass:<fp>`, in-process
+  fallback), with tools and chat persistence disabled. `/guest/status` and
+  every 402 `guest_limit` carry `reset_in`; the UI counts down from it
+  (`stores/guest.ts`, `qwyth/branding/GuestPassBanner.svelte`,
+  `GuestLimitModal`). The stored `guest.window_seconds`/`guest.prompt_limit`
+  config rows are not what the ledger enforces (env constants are). **On by default**; disable with
   `ENABLE_GUEST=false` (env wins when set; `guest.enable` in DB otherwise).
 - Fork-era features: `channels`, `notes`, `memories`, `automations`,
   `calendar`, `terminals`, `skills`, `analytics`, `notifications`

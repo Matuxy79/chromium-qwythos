@@ -519,6 +519,11 @@ type Config = {
 		enable_version_update_check: boolean;
 		enable_pyodide_file_persistence?: boolean;
 		folder_max_file_count?: number;
+		// Guest mode (public, read by the sign-in page before auth).
+		enable_guest?: boolean;
+		guest_prompt_limit?: number;
+		guest_window_seconds?: number;
+		guest_contact_email?: string;
 	};
 	oauth: {
 		providers: {
