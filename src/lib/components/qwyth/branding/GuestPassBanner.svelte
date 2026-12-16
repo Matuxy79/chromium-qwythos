@@ -34,6 +34,10 @@
 		$guestWindowSeconds % 3600 === 0
 			? `${$guestWindowSeconds / 3600}h`
 			: `${Math.round($guestWindowSeconds / 60)}m`;
+	// Wall-clock refill time for the subtitle ("1:52 PM"), in the guest's locale.
+	$: refillClock = $guestResetAt
+		? new Date($guestResetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+		: '';
 
 	// The timer ran out, so the server has refilled the pass: fetch it. Re-runs
 	// on every clock tick while due; the store spaces retries out.
@@ -108,11 +112,20 @@
 				>
 					{#if exhausted}
 						{$i18n.t('The keeper can grant more: {{email}}', { email: $guestContactEmail })}
-					{:else}
-						{$i18n.t('{{limit}} messages every {{window}} · the timer starts with your first message', {
+					{:else if refillClock && !due}
+						{$i18n.t('{{limit}} messages every {{window}} · all {{limit}} back at {{time}}', {
 							limit,
-							window: windowLabel
+							window: windowLabel,
+							time: refillClock
 						})}
+					{:else}
+						{$i18n.t(
+							'{{limit}} messages every {{window}} · the timer starts with your first message',
+							{
+								limit,
+								window: windowLabel
+							}
+						)}
 					{/if}
 				</div>
 			</div>

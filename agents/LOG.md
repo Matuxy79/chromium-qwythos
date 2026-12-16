@@ -49,8 +49,25 @@
   fallback). Note that `python -m unittest test.test_guest` collides with the
   stdlib `test` package. Also `npx vitest run` (10 new store tests);
   `svelte-check` (no new non-`$i18n` errors in touched files); `npx vite build`.
+- **Live (after the `ce7ec40` deploy):** the probe's guest prompt streamed to
+  `done` (no "Model not found" — `3c4a0cd` works in production);
+  `/guest/status` went `used 0, reset_in null` → `used 1, reset_in 14375`;
+  `/guest/config` and `/api/config` report 14400 s (no Railway override).
+  Headless-Chrome screenshots of the banner (phone/desktop, running/spent;
+  "spent" via an intercepted `/guest/status`, no prompts sent) and the popup
+  looked right, except that the desktop subtitle still said "the timer starts
+  with your first message" while the timer was running. Once a pass is open it
+  now reads "3 messages every 4 hours · all 3 back at 1:52 PM" (local clock).
+- **Production ledger is in-memory:** the `2d53379` redeploy reset the probe
+  fingerprint's pass to 0, i.e. no `REDIS_URL` on Railway. Every deploy or
+  restart refills every guest pass; set `REDIS_URL` to keep passes across
+  deploys (it also moves websockets onto Redis).
+- **Repo hygiene:** `2d53379` (the user's commit of the working tree) picked up
+  `.claude-guest-probe.mjs`, a probe copy that sat in the repo root for the
+  ~30 s of a live run; removed. Keep scratch files out of the repo — this
+  working tree gets committed and pushed as-is.
 - **Not verified:** against a real Redis (FakeRedis only); the banner on
-  physical phones/tablets; live behaviour until the deploy is checked.
+  physical phones/tablets.
 
 ## 2026-12-16 — Guest prompts "stuck streaming"; iPad status-bar clearance (Claude Code)
 
