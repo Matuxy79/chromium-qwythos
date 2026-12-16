@@ -1064,7 +1064,14 @@
 	const chatEventHandler = async (event, cb) => {
 		console.log(event);
 
-		if (event.chat_id === $chatId) {
+		// A new saved chat learns its id from the HTTP response, but a task that
+		// fails instantly can emit its error before that response is handled.
+		// Accept events for our own pending message (client-generated uuid)
+		// while the id is still unset, or the error is dropped and the reply
+		// shows "streaming" forever.
+		const pendingNewChat = !$chatId && !!event.message_id && !!history.messages[event.message_id];
+
+		if (event.chat_id === $chatId || pendingNewChat) {
 			await tick();
 			const type = event?.data?.type ?? null;
 			if (type === 'chat:reload') {
@@ -1842,6 +1849,13 @@
 
 		if ($user?.role !== 'admin' && !$user?.permissions?.chat?.temporary) {
 			await temporaryChatEnabled.set(false);
+		}
+
+		// Guests have no account to save chats to, and their synthetic user has
+		// no permissions — the check above would switch temporary chat off and
+		// send them down the saved-chat path. Guests always chat temporarily.
+		if ($isGuest || $user?.role === 'guest') {
+			await temporaryChatEnabled.set(true);
 		}
 
 		const availableModels = $models

@@ -1,5 +1,39 @@
 # Agent activity log
 
+## 2026-12-16 — Guest prompts "stuck streaming"; iPad status-bar clearance (Claude Code)
+
+- **Guest prompts never answered (root cause, reproduced live).** A Node probe
+  (guest session → socket `user-join` → `/api/chat/completions`) against
+  production got `chat:message:error {"Model not found"}` within ms of the task
+  starting. Follow-up 4's fix set `request.state.bypass_filter = True` in
+  main.py's guest branch, but `utils/chat.py::generate_chat_completion` resets
+  `request.state.bypass_filter` from its own `bypass_filter=False` argument
+  before `routers/openai.py` reads it — so `check_model_access` ran for a
+  DB-less guest and always rejected. Fix: `utils/chat.py` forces
+  `bypass_filter` when `request.state.guest is True` (set only by
+  `get_guest_user` / main.py's guest branch; guests are already limited to
+  OpenRouter models before this point).
+- **Why the UI showed "streaming" instead of the error.** Two compounding
+  frontend bugs: (1) `initNewChat` switches temporary chat off for any
+  non-admin without `permissions.chat.temporary` — the synthetic guest user has
+  none, so guests ran as *saved* chats (`/c/<uuid>`); (2) a new saved chat only
+  learns its id from the HTTP response, and the instant error event arrived
+  before that, failed `event.chat_id === $chatId`, and was dropped. Fixes:
+  guests are forced to temporary chat in `initNewChat`, the navbar hides the
+  temporary/save toggle for guests, and `chatEventHandler` accepts events for
+  our own pending message while `$chatId` is still unset (helps admins whose
+  task fails instantly too).
+- **iPad (committed by the user as fb2ef3a):** `--safe-top`/`--safe-bottom` in
+  `app.css`; edge chrome adds them at every width; iPhone 3.75rem floor limited
+  to < 768px; 24px floor for iPad home-screen apps; touch rules and the
+  `(app)` keyboard handling key off `(pointer: coarse)` at any width. See
+  REPO_MAP "Safe areas".
+- **Verified by:** live probe reproducing the guest failure; `py_compile`;
+  Svelte compile of changed components; `npx vitest run` 29/29.
+- **Not verified:** the guest fix live (needs a deploy; rerun the probe —
+  `node probe.mjs <base> saved|temp`, ~one guest prompt each); no backend unit
+  test (no FastAPI env locally); iPad layout on a physical device.
+
 ## 2026-12-14 (follow-up) — tablet folder-page clipping, keyboard chrome, touch 60fps (Claude Code)
 
 - **Folder page / empty chat cut off at the top** (user's Android tablet shot; the

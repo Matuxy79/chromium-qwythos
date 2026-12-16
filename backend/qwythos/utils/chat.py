@@ -209,6 +209,15 @@ async def generate_chat_completion(
     if BYPASS_MODEL_ACCESS_CONTROL:
         bypass_filter = True
 
+    # Guests were already restricted to OpenRouter-served models in
+    # main.chat_completion; they have no DB grants, so the per-user access
+    # check in the provider routers would reject every guest prompt with
+    # "Model not found". request.state.guest is set only by server-side guest
+    # auth (never client input). Without this, the reset below clobbered the
+    # bypass main.py set for guests.
+    if getattr(request.state, 'guest', False) is True:
+        bypass_filter = True
+
     # Propagate bypass_filter and bypass_system_prompt via request.state so that
     # downstream route handlers (openai/ollama) can read them without exposing
     # them as query parameters.
